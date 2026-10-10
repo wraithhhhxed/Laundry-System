@@ -1,17 +1,41 @@
 import { useState, useEffect, useContext } from 'react'
 import { AdminContext } from '../../context/AdminContext'
 
-// ─── Sanitizer: digits + at most 1 dot, max 2 decimal places ────────
+// ─── Max character limit for VAT input ──────────────────────────────
+const MAX_VAT_LENGTH = 3   // 3 digits max — "100" is the largest valid entry
+
+// ─── Sanitizer: digits + at most 1 dot, max 2 decimals, max 3 chars ─
 const sanitizeVat = (v) => {
   let s = String(v ?? '').replace(/[^0-9.]/g, '')
+
+  // Only one dot allowed
   const firstDot = s.indexOf('.')
   if (firstDot !== -1) {
     s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, '')
   }
+
+  // Trim decimals to 2 places
   const parts = s.split('.')
   if (parts[1] && parts[1].length > 2) {
     s = parts[0] + '.' + parts[1].slice(0, 2)
   }
+
+  // Strip leading zeros (except a single "0" or "0.xx")
+  if (s.length > 1 && s[0] === '0' && s[1] !== '.') {
+    s = s.replace(/^0+/, '')
+    if (s === '' || s === '.') s = '0'
+  }
+
+  // Total character limit (digits + dot)
+  if (s.length > MAX_VAT_LENGTH) {
+    s = s.slice(0, MAX_VAT_LENGTH)
+  }
+
+  // Numeric cap: never above 100
+  if (s !== '' && s !== '.' && !isNaN(Number(s)) && Number(s) > 100) {
+    s = '100'
+  }
+
   return s
 }
 
@@ -49,7 +73,7 @@ const VatSettings = () => {
     setError('')
   }
 
-  // ─── Input handlers: numbers + single dot only ────────────────────
+  // ─── Input handlers ───────────────────────────────────────────────
   const handleInputChange = (e) => {
     setInputVal(sanitizeVat(e.target.value))
     setError('')
@@ -59,13 +83,38 @@ const VatSettings = () => {
     const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
     if (allowed.includes(e.key)) return
     if (e.ctrlKey || e.metaKey) return
+
+    // Only digits and dot allowed
     if (e.key.length === 1 && !/[0-9.]/.test(e.key)) {
       e.preventDefault()
       return
     }
+    // Only one dot
     if (e.key === '.' && String(inputVal).includes('.')) {
       e.preventDefault()
+      return
     }
+    // Block 3rd digit if we already have 3 characters
+    if (e.key.length === 1 && e.key !== '.' && String(inputVal).length >= MAX_VAT_LENGTH) {
+      e.preventDefault()
+      return
+    }
+    // Block if typing would exceed 100
+    if (e.key.length === 1 && e.key !== '.') {
+      const next = String(inputVal) + e.key
+      if (!isNaN(Number(next)) && Number(next) > 100) {
+        e.preventDefault()
+        return
+      }
+    }
+  }
+
+  const handleInputBeforeInput = (e) => {
+    const data = e.data || ''
+    if (!data) return
+    if (!/^[0-9.]*$/.test(data)) { e.preventDefault(); return }
+    if (data.includes('.') && String(inputVal).includes('.')) { e.preventDefault(); return }
+    if (data.length + String(inputVal).length > MAX_VAT_LENGTH) { e.preventDefault(); return }
   }
 
   const handleInputPaste = (e) => {
@@ -83,6 +132,10 @@ const VatSettings = () => {
     }
     if (parsed < 0 || parsed > 100) {
       setError('Enter a valid percentage between 0 and 100.')
+      return
+    }
+    if (inputVal.length > MAX_VAT_LENGTH) {
+      setError(`VAT rate must not exceed ${MAX_VAT_LENGTH} characters.`)
       return
     }
     setError('')
@@ -165,14 +218,19 @@ const VatSettings = () => {
               <div className='flex flex-col gap-3 max-w-xs'>
                 <label className='font-sans text-xs text-neutral-500 uppercase tracking-[0.2em]'>
                   New VAT Rate (%)
+                  <span className={`normal-case font-normal ml-2 ${inputVal.length >= MAX_VAT_LENGTH ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+                    ({inputVal.length}/{MAX_VAT_LENGTH})
+                  </span>
                 </label>
                 <div className='flex items-center gap-2'>
                   <input
                     type='text'
                     inputMode='decimal'
                     value={inputVal}
+                    maxLength={MAX_VAT_LENGTH}
                     onChange={handleInputChange}
                     onKeyDown={handleInputKeyDown}
+                    onBeforeInput={handleInputBeforeInput}
                     onPaste={handleInputPaste}
                     onDrop={e => e.preventDefault()}
                     autoComplete='off'
@@ -205,7 +263,7 @@ const VatSettings = () => {
           {!editing && (
             <div className='px-7 pb-5'>
               <p className='font-sans text-xs text-neutral-400'>
-                Enter as a percentage (e.g. <strong>12</strong> for 12%). Only affects new bookings.
+                Enter as a percentage (e.g. <strong>12</strong> for 12%). Max {MAX_VAT_LENGTH} digits — only affects new bookings.
               </p>
             </div>
           )}

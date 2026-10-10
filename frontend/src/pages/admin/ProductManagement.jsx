@@ -7,6 +7,15 @@ import { X } from 'lucide-react'
 
 const authHeader = (token) => ({ Authorization: `Bearer ${token}` })
 
+const MAX_NAME_LENGTH        = 50
+const MAX_DESCRIPTION_LENGTH = 150
+const MAX_IMAGE_SIZE_MB      = 5
+const MAX_IMAGE_SIZE_BYTES   = MAX_IMAGE_SIZE_MB * 1024 * 1024
+
+// Strict MIME whitelist — walang SVG, GIF, BMP, HEIC, etc.
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const ALLOWED_IMAGE_EXT   = /\.(jpe?g|png|webp)$/i
+
 const CATEGORIES = ['detergent', 'conditioner', 'bleach', 'other']
 
 const CAT_COLORS = {
@@ -28,13 +37,14 @@ const sanitizeName = (v) =>
     .replace(/[^A-Za-z0-9\s.,'&()-]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, MAX_NAME_LENGTH)
 
 const sanitizeDescription = (v) =>
   String(v || '')
     .replace(/[^A-Za-z0-9\s.,'&()!?%₱/-]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[^A-Za-z0-9\s]+/, '')
-    .slice(0, 500)
+    .slice(0, MAX_DESCRIPTION_LENGTH)
 
 const sanitizePrice = (v) => {
   let s = String(v ?? '').replace(/[^0-9.]/g, '')
@@ -47,6 +57,25 @@ const sanitizePrice = (v) => {
     s = parts[0] + '.' + parts[1].slice(0, 2)
   }
   return s
+}
+
+// ── Image validator ──────────────────────────────────────────────────────────
+const validateImageFile = (file) => {
+  if (!file) return { ok: false, error: 'No file selected.' }
+
+  // Type check (MIME + extension, para sigurado kahit i-spoof ng browser)
+  const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type)
+  const extOk  = ALLOWED_IMAGE_EXT.test(file.name || '')
+
+  if (!typeOk || !extOk) {
+    return { ok: false, error: 'Only JPG, PNG, or WEBP images are allowed.' }
+  }
+
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    return { ok: false, error: `Image must be smaller than ${MAX_IMAGE_SIZE_MB}MB.` }
+  }
+
+  return { ok: true }
 }
 
 // ── Field error message ──────────────────────────────────────────────────────
@@ -87,8 +116,8 @@ const ProductManagement = () => {
       errs.name = 'Product name is required.'
     else if (trimmedName.length < 2)
       errs.name = 'Name must be at least 2 characters.'
-    else if (trimmedName.length > 100)
-      errs.name = 'Name must not exceed 100 characters.'
+    else if (trimmedName.length > MAX_NAME_LENGTH)
+      errs.name = `Name must not exceed ${MAX_NAME_LENGTH} characters.`
     else if (!/^[A-Za-z0-9\s.,'&()-]+$/.test(trimmedName))
       errs.name = 'Name can only contain letters, numbers, spaces, and basic punctuation.'
 
@@ -106,17 +135,14 @@ const ProductManagement = () => {
       errs.category = 'Please select a category.'
 
     const trimmedDesc = description.trim()
-    if (trimmedDesc.length > 500)
-      errs.description = 'Description must not exceed 500 characters.'
+    if (trimmedDesc.length > MAX_DESCRIPTION_LENGTH)
+      errs.description = `Description must not exceed ${MAX_DESCRIPTION_LENGTH} characters.`
     else if (trimmedDesc && !/^[A-Za-z0-9\s.,'&()!?%₱/-]+$/.test(trimmedDesc))
       errs.description = 'Description can only contain letters, numbers, spaces, and basic punctuation.'
 
     if (imageFile) {
-      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
-      if (!allowedTypes.includes(imageFile.type))
-        errs.image = 'Only JPG, PNG, or WEBP images are allowed.'
-      else if (imageFile.size > 5 * 1024 * 1024)
-        errs.image = 'Image must be smaller than 5MB.'
+      const check = validateImageFile(imageFile)
+      if (!check.ok) errs.image = check.error
     }
 
     return errs
@@ -148,7 +174,7 @@ const ProductManagement = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = sanitizeName(pasted)
-    setName(sanitizeName(name + ' ' + clean))
+    setName(sanitizeName(name + ' ' + clean).slice(0, MAX_NAME_LENGTH))
     clearError('name')
   }
 
@@ -193,7 +219,7 @@ const ProductManagement = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = sanitizeDescription(pasted)
-    setDescription(sanitizeDescription(description + ' ' + clean))
+    setDescription(sanitizeDescription(description + ' ' + clean).slice(0, MAX_DESCRIPTION_LENGTH))
     clearError('description')
   }
 
@@ -238,6 +264,7 @@ const ProductManagement = () => {
     setName(''); setDescription(''); setPrice(''); setCategory('detergent')
     setImageFile(null); setImagePreview(null)
     setErrors({})
+    if (fileRef.current) fileRef.current.value = ''
     setShowForm(true)
   }
 
@@ -250,15 +277,36 @@ const ProductManagement = () => {
     setImageFile(null)
     setImagePreview(product.image || null)
     setErrors({})
+    if (fileRef.current) fileRef.current.value = ''
     setShowForm(true)
   }
 
+  // ── Image handling with STRICT validation ──────────────────────────────────
   const handleImageChange = (e) => {
-    const file = e.target.files[0]
+    const file = e.target.files?.[0]
     if (!file) return
+
+    const check = validateImageFile(file)
+    if (!check.ok) {
+      // Reject invalid file BEFORE any state is set
+      toast.error(check.error)
+      setErrors(prev => ({ ...prev, image: check.error }))
+      // Reset input so user can pick another file
+      e.target.value = ''
+      return
+    }
+
+    // Valid file — accept it
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
     clearError('image')
+  }
+
+  const handleRemoveImage = () => {
+    setImageFile(null)
+    setImagePreview(null)
+    clearError('image')
+    if (fileRef.current) fileRef.current.value = ''
   }
 
   const handleSubmit = async () => {
@@ -587,7 +635,7 @@ const ProductManagement = () => {
                   Product Image
                 </p>
                 <div className='h-px bg-neutral-200 mb-4' />
-                <div className='flex items-center gap-4'>
+                <div className='flex items-start gap-4'>
                   <div
                     onClick={() => fileRef.current.click()}
                     className={`w-20 h-20 border flex items-center justify-center cursor-pointer hover:border-blue-500 transition-colors overflow-hidden bg-neutral-50 flex-shrink-0 ${
@@ -595,26 +643,50 @@ const ProductManagement = () => {
                     }`}
                   >
                     {imagePreview
-                      ? <img src={imagePreview} alt='preview' className='w-full h-full object-cover' />
-                      : <span className='font-sans text-xs text-neutral-400 text-center px-1'>Click to upload</span>
+                      ? <img src={imagePreview} alt='preview' className='w-full h-full object-cover'
+                          onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                      : <span className='font-sans text-xs text-neutral-400 text-center px-1 leading-tight'>
+                          JPG / PNG / WEBP
+                        </span>
                     }
                   </div>
-                  <div>
-                    <button
-                      type='button'
-                      onClick={() => fileRef.current.click()}
-                      className='group relative overflow-hidden border border-blue-300 text-blue-600 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2'
-                      style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
-                    >
-                      <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
-                      <span className='relative z-10'>{imagePreview ? 'Change' : 'Upload'}</span>
-                    </button>
-                    <p className='font-sans text-xs text-neutral-400 mt-1.5'>JPG, PNG, WEBP · max 5MB</p>
-                    {imageFile && <p className='font-sans text-xs text-blue-600 mt-0.5'>{imageFile.name}</p>}
+                  <div className='flex-1 min-w-0'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <button
+                        type='button'
+                        onClick={() => fileRef.current.click()}
+                        className='group relative overflow-hidden border border-blue-300 text-blue-600 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2'
+                        style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
+                      >
+                        <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
+                        <span className='relative z-10'>{imagePreview ? 'Change' : 'Upload'}</span>
+                      </button>
+                      {imagePreview && (
+                        <button
+                          type='button'
+                          onClick={handleRemoveImage}
+                          className='font-sans text-xs font-bold uppercase tracking-[0.15em] text-red-500 hover:text-red-700 transition-colors'
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className='font-sans text-xs text-neutral-400 mt-1.5'>
+                      JPG, PNG, WEBP · max {MAX_IMAGE_SIZE_MB}MB
+                    </p>
+                    {imageFile && imageFile.type.startsWith('image/') && (
+                      <p className='font-sans text-xs text-blue-600 mt-0.5 truncate'>{imageFile.name}</p>
+                    )}
                     <FieldError message={errors.image} />
                   </div>
                 </div>
-                <input ref={fileRef} type='file' accept='image/*' onChange={handleImageChange} className='hidden' />
+                <input
+                  ref={fileRef}
+                  type='file'
+                  accept='image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+                  onChange={handleImageChange}
+                  className='hidden'
+                />
               </div>
 
               {/* Fields */}
@@ -627,6 +699,7 @@ const ProductManagement = () => {
                   <input
                     type='text'
                     value={name}
+                    maxLength={MAX_NAME_LENGTH}
                     onBeforeInput={handleNameBeforeInput}
                     onKeyDown={handleNameKeyDown}
                     onChange={handleNameChange}
@@ -636,7 +709,16 @@ const ProductManagement = () => {
                     autoComplete='off'
                     className={inputCls('name')}
                   />
-                  <FieldError message={errors.name} />
+                  <div className='flex items-center justify-between mt-1'>
+                    <FieldError message={errors.name} />
+                    <p className={`font-sans text-[10px] ml-auto ${
+                      name.length >= MAX_NAME_LENGTH
+                        ? 'text-amber-500 font-semibold'
+                        : 'text-neutral-400'
+                    }`}>
+                      {name.length}/{MAX_NAME_LENGTH}
+                    </p>
+                  </div>
                 </div>
 
                 <div>
@@ -678,12 +760,10 @@ const ProductManagement = () => {
                 <div className='sm:col-span-2'>
                   <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                     Description
-                    <span className='normal-case font-normal text-neutral-300 ml-2'>
-                      ({description.length}/500)
-                    </span>
                   </label>
                   <textarea
                     value={description}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
                     onBeforeInput={handleDescriptionBeforeInput}
                     onKeyDown={handleDescriptionKeyDown}
                     onChange={handleDescriptionChange}
@@ -691,11 +771,19 @@ const ProductManagement = () => {
                     onDrop={e => e.preventDefault()}
                     placeholder='Optional short description...'
                     rows={3}
-                    maxLength={500}
                     autoComplete='off'
                     className={`${inputCls('description')} resize-none`}
                   />
-                  <FieldError message={errors.description} />
+                  <div className='flex items-center justify-between mt-1'>
+                    <FieldError message={errors.description} />
+                    <p className={`font-sans text-[10px] ml-auto ${
+                      description.length >= MAX_DESCRIPTION_LENGTH
+                        ? 'text-amber-500 font-semibold'
+                        : 'text-neutral-400'
+                    }`}>
+                      {description.length}/{MAX_DESCRIPTION_LENGTH}
+                    </p>
+                  </div>
                 </div>
 
               </div>

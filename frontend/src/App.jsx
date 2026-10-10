@@ -29,6 +29,8 @@ import AdminInventory from './pages/admin/AdminInventory'  // <-- BAGONG IMPORT
 import SalesReport from './pages/admin/SalesReport'
 import ExtraServiceList from './pages/admin/ExtraServiceList'
 import AdminWalkIn from './pages/admin/AdminWalkin'
+import ChangePassword from './pages/admin/ChangePassword'
+
 
 // Branch
 import BranchNavbar from './components/branch/BranchNavbar'
@@ -86,6 +88,8 @@ const App = () => {
               <Route path='/admin/vat-settings'       element={<VatSettings />} />
               <Route path='/admin/refund-reasons'     element={<RefundReasonsSettings />} />
               <Route path='/admin/faqs'               element={<FaqSettings />} />
+              <Route path='/admin/sales-report'       element={<SalesReport />} />
+<Route path='/admin/change-password'    element={<ChangePassword />} />
               <Route path='/admin/prices'             element={<PriceSettings />} />
               <Route path='/admin/sales-report'       element={<SalesReport />} />
               <Route path='*'                         element={<Navigate to='/admin/dashboard' replace />} />

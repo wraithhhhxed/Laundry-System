@@ -12,8 +12,18 @@ const KG_OPTIONS = [1, 2, 3, 4, 5, 6, 7]
 // Maximum advance booking window (days from today)
 const MAX_ADVANCE_DAYS = 7
 
+// ─── Max length constraints ──────────────────────────────────────────
+const MAX_ADDRESS_LINE2        = 100   // unit / floor / landmark
+const MAX_SPECIAL_INSTRUCTIONS = 500   // special instructions
+
+// Sanitizer for optional address line 2 (silent — no live counter)
+const sanitizeAddressLine2 = (v) => String(v || '').slice(0, MAX_ADDRESS_LINE2)
+
+// Sanitizer for special instructions
+const sanitizeInstructions = (v) => String(v || '').slice(0, MAX_SPECIAL_INSTRUCTIONS)
+
 const PAYMENT_METHODS = [
-  { value: 'cash',   label: 'Cash on Delivery', desc: 'Pay in cash when your laundry is delivered.' },
+  { value: 'cash',   label: 'Cash', desc: 'Pay in cash when you receive your laundry (on delivery, or at the branch if you pick it up).' },
   { value: 'online', label: 'Online Payment',   desc: 'Pay via GCash, card, or bank transfer through a secure payment link sent once your laundry is weighed.' },
 ]
 
@@ -29,7 +39,12 @@ const inputCls =
   'w-full px-4 py-3 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white'
 
 const TIME_SLOTS = [
+  // Morning — 2-hour intervals
   '08:00', '10:00', '12:00', '14:00', '16:00',
+  // Late afternoon — 10-minute intervals
+  '16:10', '16:20', '16:30', '16:40', '16:50',
+  '17:00', '17:10', '17:20', '17:30', '17:40', '17:50',
+  '18:00',
 ]
 
 const getTodayManila = () =>
@@ -155,6 +170,22 @@ export const AddressPicker = ({ value, onSelect }) => {
         acEl.style.width = '100%'
         boxRef.current.appendChild(acEl)
 
+        let debounceTimer = null
+        const wrapper = boxRef.current
+        const onInputCapture = (ev) => {
+          const value = (ev.target?.value ?? '').trim()
+          if (value.length < 3) { ev.stopImmediatePropagation(); return }
+          if (ev.__replayed) return
+          ev.stopImmediatePropagation()
+          clearTimeout(debounceTimer)
+          debounceTimer = setTimeout(() => {
+            const replay = new Event('input', { bubbles: true, composed: true })
+            replay.__replayed = true
+            ev.target.dispatchEvent(replay)
+          }, 400)
+        }
+        wrapper.addEventListener('input', onInputCapture, true)
+
         const handleSelect = async (e) => {
           try {
             const place = e.placePrediction ? e.placePrediction.toPlace() : e.place
@@ -190,6 +221,7 @@ export const AddressPicker = ({ value, onSelect }) => {
     init()
     return () => {
       cancelled = true
+      if (boxRef.current) boxRef.current.replaceWith?.(boxRef.current)
       if (acEl && acEl.parentNode) acEl.parentNode.removeChild(acEl)
     }
   }, [])
@@ -232,6 +264,8 @@ const Appointment = () => {
   const [pickupAddress,       setPickupAddress]       = useState({ line1: '', line2: '' })
   const [deliveryAddress,     setDeliveryAddress]     = useState({ line1: '', line2: '' })
   const [pickupFromRecord,    setPickupFromRecord]    = useState(false)
+  const [intakeMethod,        setIntakeMethod]        = useState('RIDER_PICKUP')
+  const [fulfillmentMethod,   setFulfillmentMethod]   = useState('DELIVERY')
 
   const savedAddress = formatAddress(userData?.address)
   useEffect(() => {
@@ -396,7 +430,8 @@ const Appointment = () => {
   const basketsTotal = baskets.reduce((sum, b) => sum + (b.service?.price || 0), 0)
   const addOnsTotal   = selectedAddOns.reduce((sum, a) => sum + a.price * a.quantity, 0)
   const totalAmount   = basketsTotal + addOnsTotal
-  const deliveryFee   = baskets.length > 0 ? 30 + 20 * (baskets.length - 1) : 0
+  const riderTrips    = (intakeMethod === 'RIDER_PICKUP' ? 1 : 0) + (fulfillmentMethod === 'DELIVERY' ? 1 : 0)
+  const deliveryFee   = baskets.length > 0 && riderTrips > 0 ? (15 + 10 * (baskets.length - 1)) * riderTrips : 0
 
   const autoPromo = (() => {
     if (!loyaltyStatus) return null
@@ -430,7 +465,7 @@ const Appointment = () => {
     if (promoResult) { setPromoResult(null); setPromoInput(''); setPromoError('') }
   }, [totalAmount])
 
-   const getMinDate = () => getTodayManila()
+  const getMinDate = () => getTodayManila()
   const getMaxDate = () => {
     const [y, m, d] = getTodayManila().split('-').map(Number)
     return new Date(Date.UTC(y, m - 1, d + MAX_ADVANCE_DAYS)).toISOString().split('T')[0]
@@ -448,9 +483,9 @@ const Appointment = () => {
   const MAX_QTY_PER_PRODUCT = 3
 
   const setQty = (basketKey, productId, value) => {
-  const key = `${basketKey}:${productId}`
-  const qty = Math.max(0, Math.min(MAX_QTY_PER_PRODUCT, parseInt(value) || 0))
-  setAddOnQty(prev => ({ ...prev, [key]: qty }))
+    const key = `${basketKey}:${productId}`
+    const qty = Math.max(0, Math.min(MAX_QTY_PER_PRODUCT, parseInt(value) || 0))
+    setAddOnQty(prev => ({ ...prev, [key]: qty }))
   }
   const incrementQty = (basketKey, productId) => {
     const key = `${basketKey}:${productId}`
@@ -465,8 +500,8 @@ const Appointment = () => {
     if (step === 1 && baskets.length === 0)
       return toast.error('Please select at least one service')
     if (step === 2) {
-      if (!pickupAddress.placeId && !(pickupFromRecord && pickupAddress.line1)) return toast.error('Please search and select your pickup address from the suggestions')
-      if (!sameAddress && !deliveryAddress.placeId) return toast.error('Please search and select your delivery address from the suggestions')
+      if (intakeMethod === 'RIDER_PICKUP' && !pickupAddress.placeId && !(pickupFromRecord && pickupAddress.line1)) return toast.error('Please search and select your pickup address from the suggestions')
+      if (fulfillmentMethod === 'DELIVERY' && (intakeMethod === 'SELF_DROPOFF' || !sameAddress) && !deliveryAddress.placeId) return toast.error('Please search and select your delivery address from the suggestions')
       for (const b of baskets) {
         if (!b.kg) return toast.error(`Please declare weight for "${b.service.name}" (Basket)`)
       }
@@ -496,7 +531,7 @@ const Appointment = () => {
   const bookAppointment = async () => {
     if (!selectedDate || !selectedTime) return toast.error('Please select date and time')
     if (isPastDate(selectedDate)) return toast.error('Selected date has already passed.')
-      const todayStr = getTodayManila()
+    const todayStr = getTodayManila()
     if (selectedDate === todayStr) {
       const available = getAvailableTimeSlots(selectedDate)
       if (!available.includes(selectedTime)) return toast.error('That time slot has already passed.')
@@ -522,8 +557,10 @@ const Appointment = () => {
           services: servicesPayload,
           addOns:   selectedAddOns,
           specialInstructions,
-          pickupAddress,
-          deliveryAddress: sameAddress ? pickupAddress : deliveryAddress,
+          pickupAddress: intakeMethod === 'RIDER_PICKUP' ? pickupAddress : undefined,
+          deliveryAddress: fulfillmentMethod !== 'DELIVERY' ? undefined : (sameAddress && intakeMethod === 'RIDER_PICKUP' ? pickupAddress : deliveryAddress),
+          intakeMethod,
+          fulfillmentMethod,
           promoCode: autoPromo?.code || promoResult?.code || null,
           preferredPaymentMethod,
         },
@@ -596,7 +633,7 @@ const Appointment = () => {
             <span>−₱{luckyDiscount.toFixed(2)}</span>
           </div>
         )}
-                {deliveryFee > 0 && (
+        {deliveryFee > 0 && (
           <div className='flex justify-between text-neutral-600'>
             <span>Delivery fee ({baskets.length} {baskets.length === 1 ? 'basket' : 'baskets'})</span>
             <span>₱{deliveryFee.toFixed(2)}</span>
@@ -656,7 +693,8 @@ const Appointment = () => {
           <div className='flex-1 bg-blue-600 px-8 md:px-12 py-10 flex flex-col justify-center gap-4 relative overflow-hidden'>
             <div className='absolute top-0 left-0 w-full h-full pointer-events-none'
               style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%)' }} />
-            <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans relative z-10'>Selfie Wash</span>            <h1 className='leading-none text-white relative z-10'
+            <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans relative z-10'>Selfie Wash</span>
+            <h1 className='leading-none text-white relative z-10'
               style={{ fontSize: 'clamp(28px, 4vw, 52px)', fontWeight: 700, letterSpacing: '-0.03em' }}>
               {branchInfo.name}
             </h1>
@@ -833,40 +871,83 @@ const Appointment = () => {
 
             <div className='border border-blue-100 px-6 py-6 space-y-6'>
               <div>
-                <SectionLabel>Pickup Address <span className='text-red-400'>*</span></SectionLabel>
-                <p className='font-sans text-xs text-neutral-400 mb-3'>One pickup address for all your baskets.</p>
-                <div className='space-y-2'>
-                  {pickupFromRecord && pickupAddress.line1 ? (
-                    <div className='flex items-center justify-between gap-3 border border-blue-200 bg-blue-50/60 px-4 py-3'>
-                      <div>
-                        <p className='font-sans text-[10px] uppercase tracking-widest text-blue-400'>From your record</p>
-                        <p className='font-sans text-sm text-neutral-700'>{pickupAddress.line1}</p>
-                      </div>
-                      <button type='button'
-                        onClick={() => { setPickupFromRecord(false); setPickupAddress(p => ({ line1: '', line2: p.line2 })) }}
-                        className='font-sans text-xs uppercase tracking-widest font-bold text-blue-600 hover:text-blue-800'>
-                        Change
-                      </button>
-                    </div>
-                  ) : (
-                    <AddressPicker
-                      value={pickupAddress}
-                      onSelect={loc => setPickupAddress(p => ({ ...p, ...loc }))}
-                    />
-                  )}
-                  <input type='text' value={pickupAddress.line2}
-                    onChange={e => setPickupAddress(p => ({ ...p, line2: e.target.value }))}
-                    placeholder='Unit / floor / landmark (optional)' className={inputCls} />
+                <SectionLabel>How will your laundry get to us?</SectionLabel>
+                <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                  {[
+                    { value: 'RIDER_PICKUP', label: 'Rider picks it up', desc: 'A rider collects your laundry at your address.' },
+                    { value: 'SELF_DROPOFF', label: 'I will drop it off', desc: 'You bring your laundry to the branch at your chosen time.' },
+                  ].map(opt => (
+                    <button key={opt.value} type='button' onClick={() => setIntakeMethod(opt.value)}
+                      className={`text-left px-5 py-4 border transition-colors duration-200 ${intakeMethod === opt.value ? 'bg-blue-50 border-blue-600' : 'bg-white border-blue-100 hover:border-blue-300'}`}>
+                      <p className={`font-sans text-sm font-bold ${intakeMethod === opt.value ? 'text-blue-700' : 'text-neutral-600'}`}>{opt.label}{intakeMethod === opt.value && <span className='ml-2 text-blue-400'>✓</span>}</p>
+                      <p className='font-sans text-xs text-neutral-400 mt-0.5'>{opt.desc}</p>
+                    </button>
+                  ))}
                 </div>
               </div>
-              <div className='flex items-center gap-3'>
-                <input type='checkbox' id='sameAddress' checked={sameAddress}
-                  onChange={e => setSameAddress(e.target.checked)} className='w-4 h-4 accent-blue-600' />
-                <label htmlFor='sameAddress' className='font-sans text-sm text-neutral-600'>
-                  Delivery address is the same as pickup address
-                </label>
+              <div>
+                <SectionLabel>How will you get your laundry back?</SectionLabel>
+                <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                  {[
+                    { value: 'DELIVERY', label: 'Deliver it to me', desc: 'A rider delivers your clean laundry to your address.' },
+                    { value: 'SELF_PICKUP', label: 'I will pick it up', desc: 'You collect your clean laundry at the branch.' },
+                  ].map(opt => (
+                    <button key={opt.value} type='button' onClick={() => setFulfillmentMethod(opt.value)}
+                      className={`text-left px-5 py-4 border transition-colors duration-200 ${fulfillmentMethod === opt.value ? 'bg-blue-50 border-blue-600' : 'bg-white border-blue-100 hover:border-blue-300'}`}>
+                      <p className={`font-sans text-sm font-bold ${fulfillmentMethod === opt.value ? 'text-blue-700' : 'text-neutral-600'}`}>{opt.label}{fulfillmentMethod === opt.value && <span className='ml-2 text-blue-400'>✓</span>}</p>
+                      <p className='font-sans text-xs text-neutral-400 mt-0.5'>{opt.desc}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
-              {!sameAddress && (
+
+              {intakeMethod === 'RIDER_PICKUP' && (
+                <div>
+                  <SectionLabel>Pickup Address <span className='text-red-400'>*</span></SectionLabel>
+                  <p className='font-sans text-xs text-neutral-400 mb-3'>One pickup address for all your baskets.</p>
+                  <div className='space-y-2'>
+                    {pickupFromRecord && pickupAddress.line1 ? (
+                      <div className='flex items-center justify-between gap-3 border border-blue-200 bg-blue-50/60 px-4 py-3'>
+                        <div>
+                          <p className='font-sans text-[10px] uppercase tracking-widest text-blue-400'>From your record</p>
+                          <p className='font-sans text-sm text-neutral-700'>{pickupAddress.line1}</p>
+                        </div>
+                        <button type='button'
+                          onClick={() => { setPickupFromRecord(false); setPickupAddress(p => ({ line1: '', line2: p.line2 })) }}
+                          className='font-sans text-xs uppercase tracking-widest font-bold text-blue-600 hover:text-blue-800'>
+                          Change
+                        </button>
+                      </div>
+                    ) : (
+                      <AddressPicker
+                        value={pickupAddress}
+                        onSelect={loc => setPickupAddress(p => ({ ...p, ...loc }))}
+                      />
+                    )}
+                    <input
+                      type='text'
+                      value={pickupAddress.line2}
+                      onChange={e => setPickupAddress(p => ({ ...p, line2: sanitizeAddressLine2(e.target.value) }))}
+                      placeholder='Unit / floor / landmark (optional)'
+                      maxLength={MAX_ADDRESS_LINE2}
+                      onDrop={e => e.preventDefault()}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {fulfillmentMethod === 'DELIVERY' && intakeMethod === 'RIDER_PICKUP' && (
+                <div className='flex items-center gap-3'>
+                  <input type='checkbox' id='sameAddress' checked={sameAddress}
+                    onChange={e => setSameAddress(e.target.checked)} className='w-4 h-4 accent-blue-600' />
+                  <label htmlFor='sameAddress' className='font-sans text-sm text-neutral-600'>
+                    Delivery address is the same as pickup address
+                  </label>
+                </div>
+              )}
+
+              {fulfillmentMethod === 'DELIVERY' && (intakeMethod === 'SELF_DROPOFF' || !sameAddress) && (
                 <div>
                   <SectionLabel>Delivery Address</SectionLabel>
                   <div className='space-y-2'>
@@ -874,17 +955,39 @@ const Appointment = () => {
                       value={deliveryAddress}
                       onSelect={loc => setDeliveryAddress(d => ({ ...d, ...loc }))}
                     />
-                    <input type='text' value={deliveryAddress.line2}
-                      onChange={e => setDeliveryAddress(d => ({ ...d, line2: e.target.value }))}
-                      placeholder='Unit / floor / landmark (optional)' className={inputCls} />
+                    <input
+                      type='text'
+                      value={deliveryAddress.line2}
+                      onChange={e => setDeliveryAddress(d => ({ ...d, line2: sanitizeAddressLine2(e.target.value) }))}
+                      placeholder='Unit / floor / landmark (optional)'
+                      maxLength={MAX_ADDRESS_LINE2}
+                      onDrop={e => e.preventDefault()}
+                      className={inputCls}
+                    />
                   </div>
                 </div>
               )}
+
               <div>
-                <SectionLabel>Special Instructions — optional</SectionLabel>
-                <textarea value={specialInstructions} onChange={e => setSpecialInstructions(e.target.value)}
-                  rows={3} placeholder='e.g. Handle with care, separate whites...'
-                  className={inputCls + ' resize-none'} />
+                <SectionLabel>
+                  Special Instructions — optional
+                  <span className={`normal-case tracking-normal ml-2 font-normal ${
+                    specialInstructions.length >= MAX_SPECIAL_INSTRUCTIONS
+                      ? 'text-amber-500 font-semibold'
+                      : 'text-neutral-300'
+                  }`}>
+                    ({specialInstructions.length}/{MAX_SPECIAL_INSTRUCTIONS})
+                  </span>
+                </SectionLabel>
+                <textarea
+                  value={specialInstructions}
+                  onChange={e => setSpecialInstructions(sanitizeInstructions(e.target.value))}
+                  rows={3}
+                  maxLength={MAX_SPECIAL_INSTRUCTIONS}
+                  onDrop={e => e.preventDefault()}
+                  placeholder='e.g. Handle with care, separate whites...'
+                  className={inputCls + ' resize-none'}
+                />
               </div>
             </div>
 
@@ -893,7 +996,7 @@ const Appointment = () => {
           </div>
         )}
 
-               {step === 3 && (
+        {step === 3 && (
           <div className='space-y-8'>
             <div>
               <SectionLabel>Step 03 — Optional Add-ons</SectionLabel>
@@ -903,8 +1006,8 @@ const Appointment = () => {
                 Add-ons.
               </h2>
               <p className='font-sans text-sm text-neutral-400 mb-6'>
-                {baskets.some(b => b.service.name.toLowerCase().includes('diy')) 
-                  ? 'Forgot to bring your own supplies? Buy them here.' 
+                {baskets.some(b => b.service.name.toLowerCase().includes('diy'))
+                  ? 'Forgot to bring your own supplies? Buy them here.'
                   : 'Add extra detergents, conditioners, or other products.'}
                 {' '}
                 <span className='text-neutral-300'>Max 3 per product. Skip if you don't need any.</span>
@@ -1009,7 +1112,7 @@ const Appointment = () => {
 
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-6'>
               <div>
-                <SectionLabel>Pickup Date <span className='text-red-400'>*</span></SectionLabel>
+                <SectionLabel>{intakeMethod === 'SELF_DROPOFF' ? 'Drop-off' : 'Pickup'} Date <span className='text-red-400'>*</span></SectionLabel>
                 <input type='date' value={selectedDate}
                   onChange={e => {
                     const val = e.target.value
@@ -1026,7 +1129,7 @@ const Appointment = () => {
                 </p>
               </div>
               <div>
-                <SectionLabel>Pickup Time <span className='text-red-400'>*</span> — 8:00 AM to 4:00 PM</SectionLabel>
+                <SectionLabel>{intakeMethod === 'SELF_DROPOFF' ? 'Drop-off' : 'Pickup'} Time <span className='text-red-400'>*</span> — 8:00 AM to 4:00 PM</SectionLabel>
                 {!selectedDate ? (
                   <p className='font-sans text-xs text-neutral-400 py-3'>Please select a date first.</p>
                 ) : availableSlots.length === 0 ? (
@@ -1121,23 +1224,7 @@ const Appointment = () => {
                 </div>
               ) : null}
 
-              {/* DISABLED (re-enable next sem): manual promo code input.
-                  To re-enable: change the `: null` above to `: ( ...block below... )`
-                  and put back the "Promo Code — optional" label for all cases.
-              <div className='flex gap-0'>
-                <input value={promoInput}
-                  onChange={e => { setPromoInput(e.target.value.toUpperCase()); setPromoError('') }}
-                  onKeyDown={e => e.key === 'Enter' && applyPromo()}
-                  placeholder='ENTER CODE'
-                  className={`flex-1 px-4 py-3 border font-sans text-sm uppercase tracking-widest text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors ${promoError ? 'border-red-300 bg-red-50' : 'border-blue-100'}`}
-                />
-                <button onClick={applyPromo} disabled={promoLoading || !promoInput.trim()}
-                  className='bg-blue-600 text-white px-6 font-sans text-xs tracking-widest uppercase font-bold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'>
-                  {promoLoading ? '...' : 'Apply'}
-                </button>
-              </div>
-              {promoError && <p className='font-sans text-xs text-red-400 mt-1.5'>{promoError}</p>}
-              */}
+              {/* DISABLED (re-enable next sem): manual promo code input. */}
             </div>
 
             {selectedDate && selectedTime && !isSlotFull(selectedDate, selectedTime) && (
@@ -1175,13 +1262,23 @@ const Appointment = () => {
                       </div>
                     )}
                     <div>
-                      <span className='text-neutral-400 uppercase tracking-widest text-[10px]'>Pickup</span>
-                      <p className='mt-0.5'>{pickupAddress.line1}{pickupAddress.line2 ? ', ' + pickupAddress.line2 : ''}</p>
+                      <span className='text-neutral-400 uppercase tracking-widest text-[10px]'>{intakeMethod === 'SELF_DROPOFF' ? 'Drop-off' : 'Pickup'}</span>
+                      <p className='mt-0.5'>
+                        {intakeMethod === 'SELF_DROPOFF'
+                          ? 'You will bring your laundry to the branch'
+                          : `${pickupAddress.line1}${pickupAddress.line2 ? ', ' + pickupAddress.line2 : ''}`}
+                      </p>
                     </div>
-                    {!sameAddress && (
+                    {fulfillmentMethod === 'DELIVERY' && (intakeMethod === 'SELF_DROPOFF' || !sameAddress) && (
                       <div>
                         <span className='text-neutral-400 uppercase tracking-widest text-[10px]'>Delivery</span>
                         <p className='mt-0.5'>{deliveryAddress.line1}{deliveryAddress.line2 ? ', ' + deliveryAddress.line2 : ''}</p>
+                      </div>
+                    )}
+                    {fulfillmentMethod === 'SELF_PICKUP' && (
+                      <div>
+                        <span className='text-neutral-400 uppercase tracking-widest text-[10px]'>Pick-up</span>
+                        <p className='mt-0.5'>You will collect your laundry at the branch</p>
                       </div>
                     )}
                     <div>
@@ -1206,7 +1303,7 @@ const Appointment = () => {
         )}
       </div>
 
-                  {/* Single-branch: related branches hidden
+      {/* Single-branch: related branches hidden
       <RelatedBranches branchid={branchid} speciality={branchInfo.speciality?.[0]} />
       */}
 

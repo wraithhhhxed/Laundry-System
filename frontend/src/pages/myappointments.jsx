@@ -146,7 +146,13 @@ const AmountDisplay = ({ item, currencySymbol }) => {
   )
 }
 
-const RESCHEDULE_SLOTS = ['08:00', '10:00', '12:00', '14:00', '16:00']
+const RESCHEDULE_SLOTS = [
+  '08:00', '10:00', '12:00', '14:00', '16:00',
+  // Late afternoon — 10-minute intervals
+  '16:10', '16:20', '16:30', '16:40', '16:50',
+  '17:00', '17:10', '17:20', '17:30', '17:40', '17:50',
+  '18:00', 
+]
 const RESCHEDULE_MAX_DAYS = 7
 
 const getTodayManila = () =>
@@ -158,8 +164,8 @@ const getMaxRescheduleDate = () => {
 }
 
 const slotLabel = (slot) => {
-  const h = Number(slot.split(':')[0])
-  return `${h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}`
+  const [h, m] = slot.split(':').map(Number)
+  return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
 }
 
 const getAvailableSlots = (date) => {
@@ -330,7 +336,10 @@ const AppointmentCard = ({
     ? item.services.map(s => s?.name ?? s).filter(Boolean).join(', ')
     : item.service ?? '—'
 
-  const statusInfo    = DELIVERY_STATUS_MAP[item.deliveryStatus]
+  const baseStatusInfo = DELIVERY_STATUS_MAP[item.deliveryStatus]
+  const statusInfo = baseStatusInfo && item.deliveryStatus === 'delivered' && item.fulfillmentMethod === 'SELF_PICKUP'
+    ? { ...baseStatusInfo, label: 'Completed' }
+    : baseStatusInfo
   const payStatusInfo = PAYMENT_STATUS_MAP[payStatus] || PAYMENT_STATUS_MAP.unpaid
   const isPayingThis  = payingId === item.id
   const hasOverweightDecision = item.overweightStatus === 'pending_decision'
@@ -386,10 +395,21 @@ const AppointmentCard = ({
           <div className='font-sans text-sm text-neutral-500 space-y-1.5'>
             <p className='break-words'><span className='text-neutral-700 font-semibold'>Service:</span> {serviceLabel}</p>
             <WeightBreakdown services={item.services} />
+            {item.intakeMethod === 'SELF_DROPOFF' && item.bookingSource !== 'WALK_IN' && (
+              <p className='break-words'><span className='text-neutral-700 font-semibold'>Drop-off:</span> You will bring your laundry to the branch</p>
+            )}
             {item.pickupAddress?.line1 && (
               <p className='break-words'><span className='text-neutral-700 font-semibold'>Pickup:</span>{' '}
                 {[item.pickupAddress.line1, item.pickupAddress.line2].filter(Boolean).join(', ')}
               </p>
+            )}
+            {item.fulfillmentMethod === 'DELIVERY' && item.deliveryAddress?.line1 && (
+              <p className='break-words'><span className='text-neutral-700 font-semibold'>Delivery:</span>{' '}
+                {[item.deliveryAddress.line1, item.deliveryAddress.line2].filter(Boolean).join(', ')}
+              </p>
+            )}
+            {item.fulfillmentMethod === 'SELF_PICKUP' && (
+              <p className='break-words'><span className='text-neutral-700 font-semibold'>Pick-up:</span> You will collect your laundry at the branch</p>
             )}
             {item.preferredPickupWindow && (
               <p className='break-words'><span className='text-neutral-700 font-semibold'>Pickup window:</span> {item.preferredPickupWindow}</p>
@@ -424,7 +444,7 @@ const AppointmentCard = ({
             {item.preferredPaymentMethod && (
               <p><span className='text-neutral-700 font-semibold'>Payment:</span>{' '}
                 <span className='text-blue-600'>
-                  {item.preferredPaymentMethod === 'cash' ? ' Cash on Delivery' : ' Online Payment'}
+                  {item.preferredPaymentMethod === 'cash' ? ' Cash' : ' Online Payment'}
                 </span>
               </p>
             )}
@@ -452,7 +472,7 @@ const AppointmentCard = ({
           <p className='font-sans text-sm text-amber-700'>
             <span className='font-bold'>Your laundry weight has been confirmed.</span>{' '}
             Amount due is <span className='font-bold'>{fmt(item.finalAmount, currencySymbol)}</span>.
-            Please prepare cash — payment will be collected upon delivery.
+            Please prepare cash — payment will be collected {item.fulfillmentMethod === 'SELF_PICKUP' ? 'when you pick up your laundry at the branch' : 'upon delivery'}.
           </p>
         </div>
       )}
@@ -509,11 +529,13 @@ const AppointmentCard = ({
               <p className='font-sans text-xs text-neutral-400 sm:mr-auto'>
                 Awaiting approval. You can reschedule until it is approved.
               </p>
-                            <button onClick={onEditAddress}
+              {item.intakeMethod !== 'SELF_DROPOFF' && item.fulfillmentMethod === 'DELIVERY' && (
+              <button onClick={onEditAddress}
                 className='font-sans text-sm px-6 py-2.5 border border-blue-300 text-blue-600 hover:bg-blue-50 transition-colors uppercase tracking-widest font-bold w-full sm:w-auto'
                 style={{ clipPath: 'polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%)' }}>
                 Confirm Address
               </button>
+              )}
               <button onClick={onReschedule}
                 className='font-sans text-sm px-6 py-2.5 border border-blue-300 text-blue-600 hover:bg-blue-50 transition-colors uppercase tracking-widest font-bold w-full sm:w-auto'
                 style={{ clipPath: 'polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%)' }}>

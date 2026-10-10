@@ -19,6 +19,11 @@ const EMPTY_WHEEL_FORM = {
   bagPrizeName: 'Selfie Wash Laundry Bag',
 }
 
+const MAX_WHEEL_DISCOUNT      = 99
+const MAX_BAG_PRIZE_LENGTH    = 50
+const MAX_CODE_LENGTH         = 50
+const MAX_DESCRIPTION_LENGTH  = 150
+
 const FieldError = ({ message }) =>
   message
     ? <p className='font-sans text-[11px] text-red-500 mt-1'>
@@ -33,20 +38,21 @@ const sanitizeCode = (v) =>
     .toUpperCase()
     .replace(/^[_-]+/, '')
     .replace(/[_-]+$/, '')
+    .slice(0, MAX_CODE_LENGTH)
 
 const sanitizeDescription = (v) =>
   String(v || '')
     .replace(/[^A-Za-z0-9\s.,!?₱%()-]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[^A-Za-z0-9\s]+/, '')
-    .slice(0, 200)
+    .slice(0, MAX_DESCRIPTION_LENGTH)
 
 const sanitizeBagPrize = (v) =>
   String(v || '')
     .replace(/[^A-Za-z0-9\s]/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^\s+/, '')
-    .trim()
+    .slice(0, MAX_BAG_PRIZE_LENGTH)
 
 const sanitizeNumber = (v, allowDecimal = true) => {
   let s = String(v ?? '').replace(allowDecimal ? /[^0-9.]/g : /[^0-9]/g, '')
@@ -60,6 +66,15 @@ const sanitizeNumber = (v, allowDecimal = true) => {
       s = parts[0] + '.' + parts[1].slice(0, 2)
     }
   }
+  return s
+}
+
+// ─── Wheel discount sanitizer: max 2 digits (0-99), no decimals ──
+const sanitizeWheelDiscount = (v) => {
+  let s = String(v ?? '').replace(/[^0-9]/g, '')
+  s = s.replace(/^0+/, '')
+  if (s === '') return ''
+  if (Number(s) > MAX_WHEEL_DISCOUNT) s = String(MAX_WHEEL_DISCOUNT)
   return s
 }
 
@@ -101,6 +116,7 @@ const PromoCodesList = () => {
         if (setup) {
           const sanitized = {
             ...setup,
+            discountAmount: sanitizeWheelDiscount(setup.discountAmount ?? EMPTY_WHEEL_FORM.discountAmount),
             bagPrizeName: sanitizeBagPrize(setup.bagPrizeName),
           }
           setWheelSetup(sanitized)
@@ -140,7 +156,7 @@ const PromoCodesList = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = sanitizeCode(pasted)
-    setForm(prev => ({ ...prev, code: sanitizeCode(prev.code + clean) }))
+    setForm(prev => ({ ...prev, code: sanitizeCode(prev.code + clean).slice(0, MAX_CODE_LENGTH) }))
     if (errors.code) setErrors(prev => { const e = { ...prev }; delete e.code; return e })
   }
 
@@ -167,7 +183,7 @@ const PromoCodesList = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = sanitizeDescription(pasted)
-    setForm(prev => ({ ...prev, description: sanitizeDescription(prev.description + ' ' + clean) }))
+    setForm(prev => ({ ...prev, description: sanitizeDescription(prev.description + ' ' + clean).slice(0, MAX_DESCRIPTION_LENGTH) }))
     if (errors.description) setErrors(prev => { const e = { ...prev }; delete e.description; return e })
   }
 
@@ -235,13 +251,13 @@ const PromoCodesList = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = sanitizeBagPrize(pasted)
-    setWheelForm(prev => ({ ...prev, bagPrizeName: sanitizeBagPrize(prev.bagPrizeName + ' ' + clean) }))
+    setWheelForm(prev => ({ ...prev, bagPrizeName: sanitizeBagPrize(prev.bagPrizeName + ' ' + clean).slice(0, MAX_BAG_PRIZE_LENGTH) }))
     if (wheelErrors.bagPrizeName) setWheelErrors(prev => { const e = { ...prev }; delete e.bagPrizeName; return e })
   }
 
-  // ─── Wheel: Discount ──
+  // ─── Wheel: Discount (max 2 digits) ──
   const handleWheelDiscountChange = (e) => {
-    const cleaned = sanitizeNumber(e.target.value, true)
+    const cleaned = sanitizeWheelDiscount(e.target.value)
     setWheelForm(prev => ({ ...prev, discountAmount: cleaned === '' ? '' : Number(cleaned) }))
     if (wheelErrors.discountAmount) setWheelErrors(prev => { const e = { ...prev }; delete e.discountAmount; return e })
   }
@@ -249,13 +265,17 @@ const PromoCodesList = () => {
     const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
     if (allowed.includes(e.key)) return
     if (e.ctrlKey || e.metaKey) return
-    if (e.key.length === 1 && !/[0-9.]/.test(e.key)) { e.preventDefault(); return }
-    if (e.key === '.' && String(wheelForm.discountAmount).includes('.')) e.preventDefault()
+    if (e.key.length === 1 && !/[0-9]/.test(e.key)) { e.preventDefault(); return }
+    if (e.key.length === 1) {
+      const current = String(wheelForm.discountAmount ?? '')
+      const next = current + e.key
+      if (next.length > 2 || Number(next) > MAX_WHEEL_DISCOUNT) e.preventDefault()
+    }
   }
   const handleWheelDiscountPaste = (e) => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
-    const clean = sanitizeNumber(pasted, true)
+    const clean = sanitizeWheelDiscount(pasted)
     setWheelForm(prev => ({ ...prev, discountAmount: clean === '' ? '' : Number(clean) }))
     if (wheelErrors.discountAmount) setWheelErrors(prev => { const e = { ...prev }; delete e.discountAmount; return e })
   }
@@ -271,8 +291,8 @@ const PromoCodesList = () => {
       errs.code = 'Only letters, numbers, hyphens, and underscores are allowed.'
     else if (form.code.trim().length < 3)
       errs.code = 'Promo must be at least 3 characters.'
-    else if (form.code.trim().length > 30)
-      errs.code = 'Promo must not exceed 30 characters.'
+    else if (form.code.trim().length > MAX_CODE_LENGTH)
+      errs.code = `Promo must not exceed ${MAX_CODE_LENGTH} characters.`
 
     if (form.discountValue === '' || form.discountValue === null)
       errs.discountValue = 'Discount value is required.'
@@ -300,8 +320,8 @@ const PromoCodesList = () => {
     if (form.expiresAt && form.expiresAt < today)
       errs.expiresAt = 'Expiry date must be today or in the future.'
 
-    if (form.description.trim().length > 200)
-      errs.description = 'Description must not exceed 200 characters.'
+    if (form.description.trim().length > MAX_DESCRIPTION_LENGTH)
+      errs.description = `Description must not exceed ${MAX_DESCRIPTION_LENGTH} characters.`
 
     return errs
   }
@@ -382,16 +402,34 @@ const PromoCodesList = () => {
         : 'border-blue-100 focus:border-blue-400'
     }`
 
+  const closeWheelTab = () => {
+    if (wheelSetup) {
+      setWheelForm({
+        ...wheelSetup,
+        discountAmount: sanitizeWheelDiscount(wheelSetup.discountAmount ?? EMPTY_WHEEL_FORM.discountAmount),
+        bagPrizeName:   sanitizeBagPrize(wheelSetup.bagPrizeName),
+      })
+    } else {
+      setWheelForm(EMPTY_WHEEL_FORM)
+    }
+    setWheelErrors({})
+    setWheelTab(false)
+  }
+
   const saveWheelSetup = async () => {
     const errs = {}
     if (!wheelForm.availableServices || wheelForm.availableServices.length === 0)
       errs.availableServices = 'Select one service'
-    if (!wheelForm.discountAmount || Number(wheelForm.discountAmount) <= 0)
+    if (wheelForm.discountAmount === '' || Number(wheelForm.discountAmount) <= 0)
       errs.discountAmount = 'Discount must be > 0'
+    else if (Number(wheelForm.discountAmount) > MAX_WHEEL_DISCOUNT)
+      errs.discountAmount = `Discount cannot exceed ₱${MAX_WHEEL_DISCOUNT}`
     if (!wheelForm.bagPrizeName.trim())
       errs.bagPrizeName = 'Bag prize name is required'
     else if (wheelForm.bagPrizeName.trim().length < 2)
       errs.bagPrizeName = 'Bag prize name must be at least 2 characters'
+    else if (wheelForm.bagPrizeName.trim().length > MAX_BAG_PRIZE_LENGTH)
+      errs.bagPrizeName = `Bag prize name cannot exceed ${MAX_BAG_PRIZE_LENGTH} characters`
 
     if (Object.keys(errs).length > 0) { setWheelErrors(errs); return }
 
@@ -399,6 +437,7 @@ const PromoCodesList = () => {
       const token = localStorage.getItem('adminToken')
       const sanitizedPayload = {
         ...wheelForm,
+        discountAmount: Number(wheelForm.discountAmount),
         bagPrizeName: sanitizeBagPrize(wheelForm.bagPrizeName),
       }
       const res = await fetch('/api/admin/lucky-wheel/setup', {
@@ -413,7 +452,11 @@ const PromoCodesList = () => {
         const data = await res.json()
         const setup = data.setup || data.data?.setup
         if (setup) {
-          const sanitized = { ...setup, bagPrizeName: sanitizeBagPrize(setup.bagPrizeName) }
+          const sanitized = {
+            ...setup,
+            discountAmount: sanitizeWheelDiscount(setup.discountAmount ?? EMPTY_WHEEL_FORM.discountAmount),
+            bagPrizeName:   sanitizeBagPrize(setup.bagPrizeName),
+          }
           setWheelSetup(sanitized)
           setWheelForm(sanitized)
         }
@@ -425,7 +468,6 @@ const PromoCodesList = () => {
     }
   }
 
-  // ─── Grid template — pareho para sa header at data ──────────────
   const GRID = 'grid grid-cols-[0.3fr_1.6fr_1fr_0.8fr_0.9fr_1fr_0.9fr_0.8fr_1.9fr]'
 
   return (
@@ -453,7 +495,7 @@ const PromoCodesList = () => {
           <div className='flex gap-2'>
             {wheelTab && (
               <button
-                onClick={() => setWheelTab(false)}
+                onClick={closeWheelTab}
                 className='group relative overflow-hidden bg-white/10 border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5'
                 style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}
               >
@@ -518,31 +560,41 @@ const PromoCodesList = () => {
               <div>
                 <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-700 block mb-1.5'>
                   Free Discount Prize (₱)
+                  <span className='text-neutral-300 normal-case tracking-normal ml-1 font-normal'>
+                    — max ₱{MAX_WHEEL_DISCOUNT}
+                  </span>
                 </label>
                 <input
                   type='text'
-                  inputMode='decimal'
+                  inputMode='numeric'
                   value={wheelForm.discountAmount}
                   onChange={handleWheelDiscountChange}
                   onKeyDown={handleWheelDiscountKeyDown}
                   onPaste={handleWheelDiscountPaste}
                   onDrop={e => e.preventDefault()}
                   autoComplete='off'
+                  maxLength={2}
                   className='w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 focus:outline-none focus:border-blue-400 bg-white'
                 />
                 {wheelErrors.discountAmount && (
                   <p className='text-red-500 text-xs mt-1'>{wheelErrors.discountAmount}</p>
                 )}
-                <p className='text-neutral-400 text-xs mt-1'>When user wins FREE_DISCOUNT prize, they get -₱{wheelForm.discountAmount} off</p>
+                <p className='text-neutral-400 text-xs mt-1'>
+                  When user wins FREE_DISCOUNT prize, they get -₱{wheelForm.discountAmount || 0} off (max ₱{MAX_WHEEL_DISCOUNT})
+                </p>
               </div>
 
               <div>
                 <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-700 block mb-1.5'>
                   Free Bag Prize Name
+                  <span className='text-neutral-300 normal-case tracking-normal ml-1 font-normal'>
+                    — max {MAX_BAG_PRIZE_LENGTH} chars
+                  </span>
                 </label>
                 <input
                   type='text'
                   value={wheelForm.bagPrizeName}
+                  maxLength={MAX_BAG_PRIZE_LENGTH}
                   onBeforeInput={handleBagPrizeBeforeInput}
                   onKeyDown={handleBagPrizeKeyDown}
                   onChange={handleBagPrizeChange}
@@ -554,6 +606,15 @@ const PromoCodesList = () => {
                 {wheelErrors.bagPrizeName && (
                   <p className='text-red-500 text-xs mt-1'>{wheelErrors.bagPrizeName}</p>
                 )}
+                <div className='flex justify-end mt-1'>
+                  <p className={`font-sans text-[10px] ${
+                    wheelForm.bagPrizeName.length >= MAX_BAG_PRIZE_LENGTH
+                      ? 'text-amber-500 font-semibold'
+                      : 'text-neutral-400'
+                  }`}>
+                    {wheelForm.bagPrizeName.length}/{MAX_BAG_PRIZE_LENGTH}
+                  </p>
+                </div>
               </div>
 
               <div className='bg-blue-50 border border-blue-200 p-4 rounded'>
@@ -564,14 +625,14 @@ const PromoCodesList = () => {
                     ? `gives ${wheelForm.availableServices[0]}`
                     : 'no service selected'}
                   </li>
-                  <li>- Free Discount: -₱{wheelForm.discountAmount}</li>
+                  <li>- Free Discount: -₱{wheelForm.discountAmount || 0}</li>
                   <li>- Free Bag: {wheelForm.bagPrizeName}</li>
                 </ul>
               </div>
 
               <div className='flex gap-3'>
                 <button
-                  onClick={() => setWheelTab(false)}
+                  onClick={closeWheelTab}
                   className='group relative overflow-hidden flex-1 border border-blue-200 text-blue-400 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center justify-center py-2.5'
                   style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}
                 >
@@ -631,7 +692,6 @@ const PromoCodesList = () => {
 
         <div className='bg-white border border-neutral-200 overflow-hidden'>
 
-          {/* Header — parehong grid at naka-center lahat */}
           <div className={`${GRID} bg-blue-50 border-b border-neutral-200`}>
             <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-2 py-3 border-r border-neutral-200 text-center'>No.</span>
             <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-center'>Promo</span>
@@ -653,12 +713,10 @@ const PromoCodesList = () => {
               {filtered.map((item, index) => (
                 <div key={item.id} className={`${GRID} items-center hover:bg-blue-50 transition-colors`}>
 
-                  {/* Number */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     <span className='font-sans font-bold text-sm text-neutral-500'>{index + 1}</span>
                   </div>
 
-                  {/* Promo */}
                   <div className='px-4 py-4 border-r border-neutral-200 text-center'>
                     <p className='font-sans font-black text-sm text-neutral-700 tracking-wider'>{item.code}</p>
                     {item.description && (
@@ -666,21 +724,18 @@ const PromoCodesList = () => {
                     )}
                   </div>
 
-                  {/* Discount */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     <span className='font-sans font-black text-sm text-blue-600'>
                       {item.discountType === 'flat' ? `₱${item.discountValue} off` : `${item.discountValue}% off`}
                     </span>
                   </div>
 
-                  {/* Min Order */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     <span className='font-sans text-sm text-neutral-500'>
                       {item.minOrderAmount > 0 ? `₱${item.minOrderAmount}` : '—'}
                     </span>
                   </div>
 
-                  {/* Uses */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     <span className='font-sans font-black text-sm text-neutral-700'>
                       {item.usedCount}
@@ -690,12 +745,10 @@ const PromoCodesList = () => {
                     </span>
                   </div>
 
-                  {/* Expires */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     <span className='font-sans text-xs text-neutral-500'>{formatDate(item.expiresAt)}</span>
                   </div>
 
-                  {/* Milestone */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     {item.assignedMilestone ? (
                       <span className='bg-purple-100 text-purple-700 px-2 py-1 rounded text-[10px] font-bold uppercase whitespace-nowrap'>
@@ -709,12 +762,10 @@ const PromoCodesList = () => {
                     )}
                   </div>
 
-                  {/* Status */}
                   <div className='px-2 py-4 border-r border-neutral-200 flex justify-center'>
                     {getStatusBadge(item)}
                   </div>
 
-                  {/* Actions */}
                   <div className='px-3 py-4 flex items-center justify-center gap-3'>
                     <button onClick={() => togglePromoCode(item.id)}
                       className='font-sans text-xs font-bold uppercase tracking-[0.15em] text-neutral-400 hover:text-blue-600 transition-colors whitespace-nowrap'>
@@ -782,6 +833,7 @@ const PromoCodesList = () => {
                   </label>
                   <input
                     value={form.code}
+                    maxLength={MAX_CODE_LENGTH}
                     onBeforeInput={handleCodeBeforeInput}
                     onKeyDown={handleCodeKeyDown}
                     onChange={handleCodeChange}
@@ -789,31 +841,46 @@ const PromoCodesList = () => {
                     onDrop={e => e.preventDefault()}
                     placeholder='e.g. SAVE50'
                     autoComplete='off'
-                    className={`${inputCls('promo')} uppercase`}
+                    className={`${inputCls('code')} uppercase`}
                   />
-                  <FieldError message={errors.code} />
+                  <div className='flex items-center justify-between mt-1'>
+                    <FieldError message={errors.code} />
+                    <p className={`font-sans text-[10px] ml-auto ${
+                      form.code.length >= MAX_CODE_LENGTH
+                        ? 'text-amber-500 font-semibold'
+                        : 'text-neutral-400'
+                    }`}>
+                      {form.code.length}/{MAX_CODE_LENGTH}
+                    </p>
+                  </div>
                 </div>
 
                 <div>
                   <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                     Description
-                    <span className='normal-case font-normal text-neutral-300 ml-2'>
-                      ({form.description.length}/200)
-                    </span>
                   </label>
                   <input
                     value={form.description}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
                     onBeforeInput={handleDescriptionBeforeInput}
                     onKeyDown={handleDescriptionKeyDown}
                     onChange={handleDescriptionChange}
                     onPaste={handleDescriptionPaste}
                     onDrop={e => e.preventDefault()}
                     placeholder='e.g. ₱50 off on all orders'
-                    maxLength={200}
                     autoComplete='off'
                     className={inputCls('description')}
                   />
-                  <FieldError message={errors.description} />
+                  <div className='flex items-center justify-between mt-1'>
+                    <FieldError message={errors.description} />
+                    <p className={`font-sans text-[10px] ml-auto ${
+                      form.description.length >= MAX_DESCRIPTION_LENGTH
+                        ? 'text-amber-500 font-semibold'
+                        : 'text-neutral-400'
+                    }`}>
+                      {form.description.length}/{MAX_DESCRIPTION_LENGTH}
+                    </p>
+                  </div>
                 </div>
 
                 <div>

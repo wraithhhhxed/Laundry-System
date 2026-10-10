@@ -12,18 +12,45 @@ const DEFAULT_IMG = 'https://ui-avatars.com/api/?background=2563eb&color=fff&nam
 const inputCls    = 'w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white'
 const errorCls    = 'font-sans text-[10px] text-red-400 uppercase tracking-widest mt-1'
 
+// ─── Max length constants ───────────────────────────────────────────
+const MAX_FULL_NAME   = 50
+const MAX_EMAIL       = 50
+const MAX_PASSWORD    = 100
+const MAX_ADDRESS     = 100
+const MAX_IMAGE_MB    = 5
+const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024
+
+// ─── Image whitelist — photos only (no SVG, PDF, CSV, DOCX etc.) ────
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']
+const ALLOWED_IMAGE_EXT   = /\.(jpe?g|png|webp|gif|bmp)$/i
+
+const validateImageFile = (file) => {
+  if (!file) return { ok: false, error: 'No file selected.' }
+  const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type)
+  const extOk  = ALLOWED_IMAGE_EXT.test(file.name || '')
+  if (!typeOk || !extOk) return { ok: false, error: 'Only image files are allowed (JPG, PNG, WEBP, GIF, BMP).' }
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: `Image must be smaller than ${MAX_IMAGE_MB}MB.` }
+  return { ok: true }
+}
+
 // ─── Sanitizers ──────────────────────────────────────────────────────
 const sanitizeName = (v) =>
-  String(v || '').replace(/[^A-Za-z\s]/g, '').replace(/\s+/g, ' ')
+  String(v || '').replace(/[^A-Za-z\s]/g, '').replace(/\s+/g, ' ').slice(0, MAX_FULL_NAME)
 
-const sanitizeEmail = (v) =>
-  String(v || '').replace(/[^A-Za-z0-9@._+-]/g, '').toLowerCase()
+const sanitizeEmail = (v) => {
+  let s = String(v || '').replace(/[^A-Za-z0-9@._+-]/g, '').toLowerCase()
+  s = s.replace(/^[._+-]+/, '')
+  return s.slice(0, MAX_EMAIL)
+}
 
 const sanitizePhone = (v) =>
   String(v || '').replace(/[^0-9]/g, '').slice(0, 11)
 
 const sanitizeAddress = (v) =>
-  String(v || '').replace(/[^A-Za-z0-9\s,.#\-]/g, '').replace(/\s+/g, ' ')
+  String(v || '').replace(/[^A-Za-z0-9\s,.#\-]/g, '').replace(/\s+/g, ' ').slice(0, MAX_ADDRESS)
+
+const sanitizePassword = (v) =>
+  String(v || '').slice(0, MAX_PASSWORD)
 
 // ─── Password validators ─────────────────────────────────────────────
 const pwHasUpper   = (pw) => /[A-Z]/.test(pw)
@@ -31,21 +58,27 @@ const pwHasLower   = (pw) => /[a-z]/.test(pw)
 const pwHasNumber  = (pw) => /[0-9]/.test(pw)
 const pwHasSpecial = (pw) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/.test(pw)
 const pwIsValid    = (pw) =>
-  pw.length >= 8 && pwHasUpper(pw) && pwHasLower(pw) && pwHasNumber(pw) && pwHasSpecial(pw)
+  pw.length >= 8 && pw.length <= MAX_PASSWORD && pwHasUpper(pw) && pwHasLower(pw) && pwHasNumber(pw) && pwHasSpecial(pw)
+
+// ─── Email validator ─────────────────────────────────────────────────
+const EMAIL_REGEX = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
+const isValidEmail = (email) => EMAIL_REGEX.test(String(email || '').trim())
 
 // ─── Keydown factories ───────────────────────────────────────────────
-const makeNameKeyDown = (e) => {
+const makeNameKeyDown = (currentValue) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
-  if (e.key.length === 1 && !/[A-Za-z\s]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && !/[A-Za-z\s]/.test(e.key)) { e.preventDefault(); return }
+  if (e.key.length === 1 && String(currentValue || '').length >= MAX_FULL_NAME) e.preventDefault()
 }
 
-const makeEmailKeyDown = (e) => {
+const makeEmailKeyDown = (currentValue) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
-  if (e.key.length === 1 && !/[A-Za-z0-9@._+-]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && !/[A-Za-z0-9@._+-]/.test(e.key)) { e.preventDefault(); return }
+  if (e.key.length === 1 && String(currentValue || '').length >= MAX_EMAIL) e.preventDefault()
 }
 
 const makePhoneKeyDown = (e) => {
@@ -55,11 +88,34 @@ const makePhoneKeyDown = (e) => {
   if (e.key.length === 1 && !/[0-9]/.test(e.key)) e.preventDefault()
 }
 
-const makeAddressKeyDown = (e) => {
+const makeAddressKeyDown = (currentValue) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
-  if (e.key.length === 1 && !/[A-Za-z0-9\s,.#\-]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && !/[A-Za-z0-9\s,.#\-]/.test(e.key)) { e.preventDefault(); return }
+  if (e.key.length === 1 && String(currentValue || '').length >= MAX_ADDRESS) e.preventDefault()
+}
+
+// ─── BeforeInput factories (block over-max at composition) ──────────
+const makeNameBeforeInput = (currentValue) => (e) => {
+  const data = e.data || ''
+  if (!data) return
+  if (!/^[A-Za-z\s]+$/.test(data)) { e.preventDefault(); return }
+  if (String(currentValue || '').length + data.length > MAX_FULL_NAME) e.preventDefault()
+}
+
+const makeEmailBeforeInput = (currentValue) => (e) => {
+  const data = e.data || ''
+  if (!data) return
+  if (!/^[A-Za-z0-9@._+-]+$/.test(data)) { e.preventDefault(); return }
+  if (String(currentValue || '').length + data.length > MAX_EMAIL) e.preventDefault()
+}
+
+const makeAddressBeforeInput = (currentValue) => (e) => {
+  const data = e.data || ''
+  if (!data) return
+  if (!/^[A-Za-z0-9\s,.#\-]+$/.test(data)) { e.preventDefault(); return }
+  if (String(currentValue || '').length + data.length > MAX_ADDRESS) e.preventDefault()
 }
 
 // ─── Reusable paste handler ──────────────────────────────────────────
@@ -70,20 +126,27 @@ const makePasteHandler = (sanitize, setter) => (e) => {
 }
 
 // ─── ModalField component with validation props ──────────────────────
-const ModalField = ({ label, value, onChange, onKeyDown, onPaste, type = 'text', placeholder = '', error, hint }) => (
+const ModalField = ({ label, value, onChange, onKeyDown, onPaste, onBeforeInput, type = 'text', placeholder = '', error, hint, counter, max }) => (
   <div>
     <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
       {label}
+      {counter !== undefined && max !== undefined && (
+        <span className={`normal-case font-normal ml-1 ${counter >= max ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+          ({counter}/{max})
+        </span>
+      )}
     </label>
     <input
       type={type}
       value={value || ''}
       onChange={onChange}
       onKeyDown={onKeyDown}
+      onBeforeInput={onBeforeInput}
       onPaste={onPaste}
       onDrop={e => e.preventDefault()}
       placeholder={placeholder}
       autoComplete='off'
+      maxLength={max}
       className={inputCls + (error ? ' border-red-300 focus:border-red-400' : '')}
     />
     {error && <p className={errorCls}>{error}</p>}
@@ -105,6 +168,7 @@ const UserMaintenance = () => {
   const [showAddModal,  setShowAddModal]  = useState(false)
   const [addForm,       setAddForm]       = useState({ name: '', email: '', phone: '', password: '', address: '' })
   const [addImg,        setAddImg]        = useState(null)
+  const [addImgError,   setAddImgError]   = useState('')
   const [showAddPass,   setShowAddPass]   = useState(false)
   const [addLoading,    setAddLoading]    = useState(false)
 
@@ -115,6 +179,9 @@ const UserMaintenance = () => {
   const [deleteTarget,  setDeleteTarget]  = useState(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
 
+  const [statusTarget,  setStatusTarget]  = useState(null)
+  const [statusLoading, setStatusLoading] = useState(false)
+
   const [resetTarget,   setResetTarget]   = useState(null)
   const [newPassword,   setNewPassword]   = useState('')
   const [confirmPass,   setConfirmPass]   = useState('')
@@ -122,12 +189,12 @@ const UserMaintenance = () => {
   const [resetLoading,  setResetLoading]  = useState(false)
 
   const addNameInvalid   = addForm.name.length > 0 && !/^[A-Za-z\s]{2,}$/.test(addForm.name.trim())
-  const addEmailInvalid  = addForm.email.length > 0 && !/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(addForm.email)
+  const addEmailInvalid  = addForm.email.length > 0 && !isValidEmail(addForm.email)
   const addPhoneInvalid  = addForm.phone.length > 0 && !/^09\d{9}$/.test(addForm.phone)
   const addPassShort     = addForm.password.length > 0 && !pwIsValid(addForm.password)
 
   const editNameInvalid  = editForm.name && !/^[A-Za-z\s]{2,}$/.test(editForm.name.trim())
-  const editEmailInvalid = editForm.email && !/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(editForm.email)
+  const editEmailInvalid = editForm.email && !isValidEmail(editForm.email)
 
   const passShort       = newPassword.length > 0 && !pwIsValid(newPassword)
   const passMismatch    = confirmPass.length > 0 && confirmPass !== newPassword
@@ -159,17 +226,49 @@ const UserMaintenance = () => {
 
   const openAdd = () => {
     setAddForm({ name: '', email: '', phone: '', password: '', address: '' })
-    setAddImg(null); setShowAddPass(false); setShowAddModal(true)
+    setAddImg(null); setAddImgError(''); setShowAddPass(false); setShowAddModal(true)
+  }
+
+  const handleAddImage = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const check = validateImageFile(file)
+    if (!check.ok) {
+      toast.error(check.error)
+      setAddImgError(check.error)
+      e.target.value = ''
+      return
+    }
+
+    setAddImg(file)
+    setAddImgError('')
+  }
+
+  const handleRemoveAddImg = () => {
+    setAddImg(null)
+    setAddImgError('')
+    const el = document.getElementById('add-user-img')
+    if (el) el.value = ''
   }
 
   const handleAddUser = async () => {
-    if (!addForm.name.trim())                     return toast.error('Name is required')
+    if (!addForm.name.trim())                          return toast.error('Name is required')
     if (!/^[A-Za-z\s]{2,}$/.test(addForm.name.trim())) return toast.error('Name can only contain letters and spaces')
-    if (!addForm.email.trim())                    return toast.error('Email is required')
-    if (!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(addForm.email))
-                                                  return toast.error('Please enter a valid email address')
-    if (addPhoneInvalid)                          return toast.error('Phone must be 11 digits starting with 09')
-    if (!pwIsValid(addForm.password))             return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
+    if (addForm.name.length > MAX_FULL_NAME)           return toast.error(`Name cannot exceed ${MAX_FULL_NAME} characters`)
+    if (!addForm.email.trim())                         return toast.error('Email is required')
+    if (!isValidEmail(addForm.email))                  return toast.error('Please enter a valid email address')
+    if (addForm.email.length > MAX_EMAIL)              return toast.error(`Email cannot exceed ${MAX_EMAIL} characters`)
+    if (addPhoneInvalid)                               return toast.error('Phone must be 11 digits starting with 09')
+    if (addForm.password.length > MAX_PASSWORD)        return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters`)
+    if (!pwIsValid(addForm.password))                  return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
+    if (addForm.address.length > MAX_ADDRESS)          return toast.error(`Address cannot exceed ${MAX_ADDRESS} characters`)
+
+    if (addImg) {
+      const check = validateImageFile(addImg)
+      if (!check.ok) return toast.error(check.error)
+    }
+
     setAddLoading(true)
     try {
       const formData = new FormData()
@@ -188,16 +287,27 @@ const UserMaintenance = () => {
     finally { setAddLoading(false) }
   }
 
-  const handleToggleStatus = async (user) => {
+  const openToggleStatus = (user) => setStatusTarget(user)
+
+  const confirmToggleStatus = async () => {
+    if (!statusTarget) return
+    setStatusLoading(true)
     try {
       const { data } = await axios.patch(
-        backendUrl + `/api/admin/users/${user.id}/status`,
-        { isActive: !user.isActive },
+        backendUrl + `/api/admin/users/${statusTarget.id}/status`,
+        { isActive: !statusTarget.isActive },
         { headers: { token: aToken } }
       )
-      if (data.success) { toast.success(data.message); fetchUsers() }
-      else toast.error(data.message)
-    } catch { toast.error('Failed to update status') }
+      if (data.success) {
+        toast.success(data.message)
+        setStatusTarget(null)
+        fetchUsers()
+      } else toast.error(data.message)
+    } catch {
+      toast.error('Failed to update status')
+    } finally {
+      setStatusLoading(false)
+    }
   }
 
   const addressToText = (addr) => {
@@ -209,9 +319,9 @@ const UserMaintenance = () => {
   const openEdit = (user) => {
     setEditUser(user)
     setEditForm({
-      name: sanitizeName(user.name),
-      email: sanitizeEmail(user.email),
-      phone: sanitizePhone(user.phone || ''),
+      name:    sanitizeName(user.name),
+      email:   sanitizeEmail(user.email),
+      phone:   sanitizePhone(user.phone || ''),
       address: sanitizeAddress(addressToText(user.address)),
     })
   }
@@ -219,10 +329,16 @@ const UserMaintenance = () => {
   const handleEditSave = async () => {
     if (editForm.name && !/^[A-Za-z\s]{2,}$/.test(editForm.name.trim()))
       return toast.error('Name can only contain letters and spaces')
-    if (editForm.email && !/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(editForm.email))
+    if (editForm.name && editForm.name.length > MAX_FULL_NAME)
+      return toast.error(`Name cannot exceed ${MAX_FULL_NAME} characters`)
+    if (editForm.email && !isValidEmail(editForm.email))
       return toast.error('Please enter a valid email address')
+    if (editForm.email && editForm.email.length > MAX_EMAIL)
+      return toast.error(`Email cannot exceed ${MAX_EMAIL} characters`)
     if (editForm.phone && !/^09\d{9}$/.test(editForm.phone))
       return toast.error('Phone must be 11 digits starting with 09')
+    if (editForm.address && editForm.address.length > MAX_ADDRESS)
+      return toast.error(`Address cannot exceed ${MAX_ADDRESS} characters`)
 
     setEditLoading(true)
     try {
@@ -255,6 +371,8 @@ const UserMaintenance = () => {
   }
 
   const handleResetPassword = async () => {
+    if (newPassword.length > MAX_PASSWORD)
+      return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters`)
     if (!pwIsValid(newPassword))
       return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
     if (newPassword !== confirmPass) return toast.error('Passwords do not match')
@@ -271,7 +389,6 @@ const UserMaintenance = () => {
     finally { setResetLoading(false) }
   }
 
-  // ─── Grid template — FIXED pixel width para sa No. column ──────────────
   const GRID = 'grid grid-cols-[50px_2fr_1fr_1fr_1.8fr]'
 
   return (
@@ -280,7 +397,7 @@ const UserMaintenance = () => {
       {/* Header */}
       <div className='px-7 py-6 mb-8'
         style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb' }}>
-                <p className='uppercase tracking-[0.35em] text-[10px] text-blue-200 font-sans font-semibold mb-1'>Maintenance</p>
+        <p className='uppercase tracking-[0.35em] text-[10px] text-blue-200 font-sans font-semibold mb-1'>Maintenance</p>
         <div className='flex items-center justify-between'>
           <h1 className='font-sans font-black text-white' style={{ fontSize: 'clamp(1.4rem, 3vw, 2rem)', letterSpacing: '-0.03em' }}>
             User Maintenance
@@ -319,8 +436,6 @@ const UserMaintenance = () => {
               <Search size={14} className='absolute left-3 top-1/2 -translate-y-1/2 text-neutral-300' />
               <input type='text' placeholder='Search by name, email, or phone...' value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={makeAddressKeyDown}
-                onPaste={makePasteHandler(sanitizeAddress, setSearch)}
                 onDrop={e => e.preventDefault()}
                 autoComplete='off'
                 className='w-full pl-9 pr-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white' />
@@ -354,7 +469,6 @@ const UserMaintenance = () => {
             </div>
           ) : (
             <div>
-              {/* Header — Fixed 50px No. column */}
               <div className={`${GRID} bg-blue-50 border-b border-neutral-200`}>
                 <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 py-3 border-r border-neutral-200 text-center'>No.</span>
                 <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-left'>User</span>
@@ -366,12 +480,10 @@ const UserMaintenance = () => {
                 {users.map((user, index) => (
                   <div key={user.id} className={`${GRID} items-stretch hover:bg-blue-50 transition-colors`}>
 
-                    {/* Number */}
                     <div className='flex items-center justify-center py-5 border-r border-neutral-200'>
                       <span className='font-sans font-bold text-sm text-neutral-500'>{index + 1}</span>
                     </div>
 
-                    {/* User */}
                     <div className='flex items-center gap-3 px-4 py-5 border-r border-neutral-200'>
                       <img src={user.image || `${DEFAULT_IMG}${encodeURIComponent(user.name)}`} alt={user.name}
                         className='w-9 h-9 object-cover flex-shrink-0'
@@ -382,12 +494,10 @@ const UserMaintenance = () => {
                       </div>
                     </div>
 
-                    {/* Phone */}
                     <div className='flex items-center justify-center px-4 py-5 border-r border-neutral-200'>
                       <span className='font-sans text-xs text-neutral-500'>{user.phone || '—'}</span>
                     </div>
 
-                    {/* Status */}
                     <div className='flex items-center justify-center px-4 py-5 border-r border-neutral-200'>
                       {user.isActive !== false ? (
                         <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-bold border border-green-200 text-green-600 px-2 py-1 inline-flex items-center gap-1 whitespace-nowrap'><Check size={9} /> Active</span>
@@ -396,10 +506,9 @@ const UserMaintenance = () => {
                       )}
                     </div>
 
-                    {/* Actions */}
                     <div className='flex items-center justify-center gap-1 px-4 py-5'>
                       <button onClick={() => openEdit(user)} title='Edit' className='p-1.5 text-neutral-400 hover:text-blue-600 hover:bg-blue-50 transition-colors'><Pencil size={14} /></button>
-                      <button onClick={() => handleToggleStatus(user)} title={user.isActive !== false ? 'Deactivate' : 'Activate'} className='p-1.5 text-neutral-400 hover:text-blue-600 hover:bg-blue-50 transition-colors'>
+                      <button onClick={() => openToggleStatus(user)} title={user.isActive !== false ? 'Deactivate' : 'Activate'} className='p-1.5 text-neutral-400 hover:text-blue-600 hover:bg-blue-50 transition-colors'>
                         {user.isActive !== false ? <UserX size={14} /> : <UserCheck size={14} />}
                       </button>
                       <button onClick={() => openReset(user)} title='Reset Password' className='p-1.5 text-neutral-400 hover:text-blue-600 hover:bg-blue-50 transition-colors'><KeyRound size={14} /></button>
@@ -456,16 +565,41 @@ const UserMaintenance = () => {
                 <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-2'>
                   Profile Photo <span className='normal-case tracking-normal font-normal text-neutral-300'>(optional)</span>
                 </label>
-                <label htmlFor='add-user-img' className='cursor-pointer inline-block'>
-                  <div className='w-20 h-20 border border-blue-100 overflow-hidden flex items-center justify-center bg-neutral-50 hover:border-blue-400 transition-colors'>
-                    {addImg ? (
-                      <img src={URL.createObjectURL(addImg)} alt='' className='w-full h-full object-cover' />
-                    ) : (
-                      <span className='font-sans text-[10px] text-neutral-300 uppercase tracking-widest text-center leading-tight px-1'>Upload Photo</span>
+                <div className='flex items-start gap-4'>
+                  <label htmlFor='add-user-img' className='cursor-pointer inline-block flex-shrink-0'>
+                    <div className={`w-20 h-20 border overflow-hidden flex items-center justify-center bg-neutral-50 hover:border-blue-400 transition-colors ${addImgError ? 'border-red-400' : 'border-blue-100'}`}>
+                      {addImg ? (
+                        <img src={URL.createObjectURL(addImg)} alt='' className='w-full h-full object-cover' />
+                      ) : (
+                        <span className='font-sans text-[10px] text-neutral-300 uppercase tracking-widest text-center leading-tight px-1'>Upload Photo</span>
+                      )}
+                    </div>
+                  </label>
+                  <div className='flex-1 min-w-0'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <label htmlFor='add-user-img' className='cursor-pointer inline-flex items-center px-4 py-2 border border-blue-300 text-blue-600 font-sans text-xs tracking-widest uppercase font-bold hover:bg-blue-50 transition-colors'>
+                        {addImg ? 'Change' : 'Upload'}
+                      </label>
+                      {addImg && (
+                        <button type='button' onClick={handleRemoveAddImg}
+                          className='font-sans text-xs font-bold uppercase tracking-[0.15em] text-red-500 hover:text-red-700 transition-colors'>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className='font-sans text-[10px] text-neutral-400 mt-1.5'>
+                      JPG, PNG, WEBP, GIF, BMP · max {MAX_IMAGE_MB}MB
+                    </p>
+                    {addImg?.type?.startsWith('image/') && (
+                      <p className='font-sans text-[10px] text-blue-600 mt-0.5 truncate'>{addImg.name}</p>
                     )}
+                    {addImgError && <p className={errorCls}>{addImgError}</p>}
                   </div>
-                </label>
-                <input type='file' id='add-user-img' hidden accept='image/*' onChange={e => setAddImg(e.target.files[0])} />
+                </div>
+                <input type='file' id='add-user-img'
+                  accept='image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp'
+                  hidden
+                  onChange={handleAddImage} />
               </div>
 
               {/* Name + Email */}
@@ -474,8 +608,11 @@ const UserMaintenance = () => {
                   label='Full Name'
                   value={addForm.name}
                   placeholder='Juan Dela Cruz'
+                  max={MAX_FULL_NAME}
+                  counter={addForm.name.length}
                   error={addNameInvalid ? 'Letters and spaces only' : ''}
-                  onKeyDown={makeNameKeyDown}
+                  onKeyDown={makeNameKeyDown(addForm.name)}
+                  onBeforeInput={makeNameBeforeInput(addForm.name)}
                   onPaste={makePasteHandler(sanitizeName, v => setAddForm(p => ({ ...p, name: v })))}
                   onChange={e => setAddForm(p => ({ ...p, name: sanitizeName(e.target.value) }))}
                 />
@@ -484,8 +621,11 @@ const UserMaintenance = () => {
                   type='email'
                   value={addForm.email}
                   placeholder='juan@email.com'
-                  error={addEmailInvalid ? 'Invalid email format' : ''}
-                  onKeyDown={makeEmailKeyDown}
+                  max={MAX_EMAIL}
+                  counter={addForm.email.length}
+                  error={addEmailInvalid ? 'Invalid email (e.g. name@gmail.com)' : ''}
+                  onKeyDown={makeEmailKeyDown(addForm.email)}
+                  onBeforeInput={makeEmailBeforeInput(addForm.email)}
                   onPaste={makePasteHandler(sanitizeEmail, v => setAddForm(p => ({ ...p, email: v })))}
                   onChange={e => setAddForm(p => ({ ...p, email: sanitizeEmail(e.target.value) }))}
                 />
@@ -500,16 +640,23 @@ const UserMaintenance = () => {
                   onDrop={e => e.preventDefault()}
                   onChange={e => setAddForm(p => ({ ...p, phone: sanitizePhone(e.target.value) }))}
                   autoComplete='off'
+                  maxLength={11}
                   className={inputCls + (addPhoneInvalid ? ' border-red-300 focus:border-red-400' : '')} />
                 {addPhoneInvalid && <p className={errorCls}>Must be 11 digits starting with 09</p>}
               </div>
 
               {/* Password */}
               <div>
-                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Password</label>
+                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                  Password
+                  <span className={`normal-case font-normal ml-1 ${addForm.password.length >= MAX_PASSWORD ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+                    ({addForm.password.length}/{MAX_PASSWORD})
+                  </span>
+                </label>
                 <div className='relative'>
                   <input type={showAddPass ? 'text' : 'password'} value={addForm.password} placeholder='Min. 8 chars with A-a-1-!'
-                    onChange={e => setAddForm(p => ({ ...p, password: e.target.value }))}
+                    maxLength={MAX_PASSWORD}
+                    onChange={e => setAddForm(p => ({ ...p, password: sanitizePassword(e.target.value) }))}
                     onDrop={e => e.preventDefault()}
                     autoComplete='new-password'
                     className={inputCls + ' pr-10' + (addPassShort ? ' border-red-300 focus:border-red-400' : '')} />
@@ -520,7 +667,7 @@ const UserMaintenance = () => {
                 </div>
                 {addPassShort && <p className={errorCls}>Must have 8+ chars, uppercase, lowercase, number, special</p>}
                 {!addPassShort && addForm.password.length === 0 && (
-                  <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>
+                  <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>
                 )}
               </div>
 
@@ -528,9 +675,14 @@ const UserMaintenance = () => {
               <div>
                 <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                   Address <span className='normal-case tracking-normal font-normal text-neutral-300'>(optional)</span>
+                  <span className={`normal-case font-normal ml-1 ${addForm.address.length >= MAX_ADDRESS ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+                    ({addForm.address.length}/{MAX_ADDRESS})
+                  </span>
                 </label>
                 <input type='text' value={addForm.address} placeholder='Street, Barangay, City'
-                  onKeyDown={makeAddressKeyDown}
+                  maxLength={MAX_ADDRESS}
+                  onKeyDown={makeAddressKeyDown(addForm.address)}
+                  onBeforeInput={makeAddressBeforeInput(addForm.address)}
                   onPaste={makePasteHandler(sanitizeAddress, v => setAddForm(p => ({ ...p, address: v })))}
                   onDrop={e => e.preventDefault()}
                   onChange={e => setAddForm(p => ({ ...p, address: sanitizeAddress(e.target.value) }))}
@@ -575,8 +727,11 @@ const UserMaintenance = () => {
               <ModalField
                 label='Full Name'
                 value={editForm.name}
+                max={MAX_FULL_NAME}
+                counter={editForm.name?.length || 0}
                 error={editNameInvalid ? 'Letters and spaces only' : ''}
-                onKeyDown={makeNameKeyDown}
+                onKeyDown={makeNameKeyDown(editForm.name)}
+                onBeforeInput={makeNameBeforeInput(editForm.name)}
                 onPaste={makePasteHandler(sanitizeName, v => setEditForm(p => ({ ...p, name: v })))}
                 onChange={e => setEditForm(p => ({ ...p, name: sanitizeName(e.target.value) }))}
               />
@@ -584,14 +739,18 @@ const UserMaintenance = () => {
                 label='Email'
                 type='email'
                 value={editForm.email}
-                error={editEmailInvalid ? 'Invalid email format' : ''}
-                onKeyDown={makeEmailKeyDown}
+                max={MAX_EMAIL}
+                counter={editForm.email?.length || 0}
+                error={editEmailInvalid ? 'Invalid email (e.g. name@gmail.com)' : ''}
+                onKeyDown={makeEmailKeyDown(editForm.email)}
+                onBeforeInput={makeEmailBeforeInput(editForm.email)}
                 onPaste={makePasteHandler(sanitizeEmail, v => setEditForm(p => ({ ...p, email: v })))}
                 onChange={e => setEditForm(p => ({ ...p, email: sanitizeEmail(e.target.value) }))}
               />
               <ModalField
                 label='Phone'
                 value={editForm.phone}
+                max={11}
                 onKeyDown={makePhoneKeyDown}
                 onPaste={makePasteHandler(sanitizePhone, v => setEditForm(p => ({ ...p, phone: v })))}
                 onChange={e => setEditForm(p => ({ ...p, phone: sanitizePhone(e.target.value) }))}
@@ -599,7 +758,10 @@ const UserMaintenance = () => {
               <ModalField
                 label='Address'
                 value={editForm.address}
-                onKeyDown={makeAddressKeyDown}
+                max={MAX_ADDRESS}
+                counter={editForm.address?.length || 0}
+                onKeyDown={makeAddressKeyDown(editForm.address)}
+                onBeforeInput={makeAddressBeforeInput(editForm.address)}
                 onPaste={makePasteHandler(sanitizeAddress, v => setEditForm(p => ({ ...p, address: v })))}
                 onChange={e => setEditForm(p => ({ ...p, address: sanitizeAddress(e.target.value) }))}
               />
@@ -642,10 +804,16 @@ const UserMaintenance = () => {
               </p>
               <div className='space-y-4'>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>New Password</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    New Password
+                    <span className={`normal-case font-normal ml-1 ${newPassword.length >= MAX_PASSWORD ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+                      ({newPassword.length}/{MAX_PASSWORD})
+                    </span>
+                  </label>
                   <div className='relative'>
                     <input type={showPass ? 'text' : 'password'} value={newPassword}
-                      onChange={e => setNewPassword(e.target.value)}
+                      maxLength={MAX_PASSWORD}
+                      onChange={e => setNewPassword(sanitizePassword(e.target.value))}
                       onDrop={e => e.preventDefault()}
                       placeholder='Min. 8 chars with A-a-1-!'
                       autoComplete='new-password'
@@ -657,13 +825,19 @@ const UserMaintenance = () => {
                   </div>
                   {passShort && <p className={errorCls}>Must have 8+ chars, uppercase, lowercase, number, special</p>}
                   {!passShort && newPassword.length === 0 && (
-                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>
+                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>
                   )}
                 </div>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Confirm Password</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Confirm Password
+                    <span className={`normal-case font-normal ml-1 ${confirmPass.length >= MAX_PASSWORD ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`}>
+                      ({confirmPass.length}/{MAX_PASSWORD})
+                    </span>
+                  </label>
                   <input type={showPass ? 'text' : 'password'} value={confirmPass}
-                    onChange={e => setConfirmPass(e.target.value)}
+                    maxLength={MAX_PASSWORD}
+                    onChange={e => setConfirmPass(sanitizePassword(e.target.value))}
                     onDrop={e => e.preventDefault()}
                     autoComplete='new-password'
                     className={inputCls + (passMismatch ? ' border-red-300 focus:border-red-400' : passMatch ? ' border-green-300 focus:border-green-400' : '')} />
@@ -684,6 +858,83 @@ const UserMaintenance = () => {
                 style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
                 <div className='absolute inset-0 bg-blue-800 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
                 <span className='relative z-10'>{resetLoading ? 'Resetting...' : 'Reset Password'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Deactivate / Activate Confirmation Modal ── */}
+      {statusTarget && (
+        <div className='fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4'
+          onClick={() => !statusLoading && setStatusTarget(null)}>
+          <div className='bg-white w-full max-w-sm'
+            onClick={e => e.stopPropagation()}
+            style={{ clipPath: 'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)' }}>
+            <div className='px-6 py-5'
+              style={{
+                background: statusTarget.isActive !== false
+                  ? 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #d97706'
+                  : 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb'
+              }}>
+              <div className='flex items-center justify-between'>
+                <div>
+                  <p className='uppercase tracking-[0.35em] text-[10px] text-white/60 font-sans font-semibold mb-0.5'>
+                    {statusTarget.isActive !== false ? 'Confirm Action' : 'Reactivate User'}
+                  </p>
+                  <h2 className='font-sans font-black text-white text-lg' style={{ letterSpacing: '-0.02em' }}>
+                    {statusTarget.isActive !== false ? 'Deactivate User' : 'Activate User'}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => !statusLoading && setStatusTarget(null)}
+                  className='text-white/70 hover:text-white transition-colors'>
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <div className='px-6 py-6'>
+              <div className='flex items-start gap-3'>
+                <AlertTriangle
+                  size={18}
+                  className={`mt-0.5 flex-shrink-0 ${statusTarget.isActive !== false ? 'text-amber-500' : 'text-blue-500'}`} />
+                <p className='font-sans text-sm text-neutral-600'>
+                  {statusTarget.isActive !== false ? (
+                    <>
+                      You're about to deactivate{' '}
+                      <span className='font-sans font-bold text-neutral-800'>{statusTarget.name}</span>.
+                      They will no longer be able to log in or place new bookings until reactivated.
+                    </>
+                  ) : (
+                    <>
+                      You're about to reactivate{' '}
+                      <span className='font-sans font-bold text-neutral-800'>{statusTarget.name}</span>.
+                      They will regain access to their account and be able to place bookings again.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className='px-6 pb-6 flex gap-3'>
+              <button onClick={() => setStatusTarget(null)} disabled={statusLoading}
+                className='group relative overflow-hidden flex-1 border border-blue-200 text-blue-400 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center justify-center py-2.5 disabled:opacity-60'
+                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
+                <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
+                <span className='relative z-10'>Cancel</span>
+              </button>
+              <button onClick={confirmToggleStatus} disabled={statusLoading}
+                className={`group relative overflow-hidden flex-1 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center justify-center py-2.5 disabled:opacity-60 ${
+                  statusTarget.isActive !== false ? 'bg-amber-500' : 'bg-blue-600'
+                }`}
+                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
+                <div className={`absolute inset-0 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out ${
+                  statusTarget.isActive !== false ? 'bg-amber-700' : 'bg-blue-800'
+                }`} />
+                <span className='relative z-10'>
+                  {statusLoading
+                    ? (statusTarget.isActive !== false ? 'Deactivating...' : 'Activating...')
+                    : (statusTarget.isActive !== false ? 'Deactivate' : 'Activate')}
+                </span>
               </button>
             </div>
           </div>

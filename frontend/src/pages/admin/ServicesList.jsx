@@ -2,6 +2,34 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AdminContext } from '../../context/AdminContext'
 import { X } from 'lucide-react'
+import { toast } from 'react-toastify'
+
+const MAX_NAME_LENGTH        = 50
+const MAX_DESCRIPTION_LENGTH = 150
+const MAX_IMAGE_SIZE_MB      = 5
+const MAX_IMAGE_SIZE_BYTES   = MAX_IMAGE_SIZE_MB * 1024 * 1024
+
+// Strict MIME whitelist — walang SVG, GIF, BMP, HEIC, etc.
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const ALLOWED_IMAGE_EXT   = /\.(jpe?g|png|webp)$/i
+
+// ── Image validator ──────────────────────────────────────────────────────────
+const validateImageFile = (file) => {
+  if (!file) return { ok: false, error: 'No file selected.' }
+
+  const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type)
+  const extOk  = ALLOWED_IMAGE_EXT.test(file.name || '')
+
+  if (!typeOk || !extOk) {
+    return { ok: false, error: 'Only JPG, PNG, or WEBP images are allowed.' }
+  }
+
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    return { ok: false, error: `Image must be smaller than ${MAX_IMAGE_SIZE_MB}MB.` }
+  }
+
+  return { ok: true }
+}
 
 const ServicesList = () => {
   const { services, getAllServices, addService, updateService, deleteService } = useContext(AdminContext)
@@ -16,6 +44,8 @@ const ServicesList = () => {
   const [search, setSearch]             = useState('')
   const [nameError, setNameError]       = useState('')
   const [priceError, setPriceError]     = useState('')
+  const [descriptionError, setDescriptionError] = useState('')
+  const [imageError, setImageError]     = useState('')
   const fileInputRef = useRef(null)
 
   useEffect(() => { getAllServices() }, [])
@@ -24,6 +54,7 @@ const ServicesList = () => {
   const validateServiceName = (value) => {
     const trimmed = value.trim()
     if (trimmed.length < 2) return 'Service name must be at least 2 characters'
+    if (trimmed.length > MAX_NAME_LENGTH) return `Service name cannot exceed ${MAX_NAME_LENGTH} characters`
     if (!/^[A-Za-z0-9\s]+$/.test(trimmed)) return 'Service name can only contain letters, numbers, and spaces'
     return ''
   }
@@ -37,29 +68,57 @@ const ServicesList = () => {
     return ''
   }
 
+  const validateDescription = (value) => {
+    if (value.length > MAX_DESCRIPTION_LENGTH) return `Description cannot exceed ${MAX_DESCRIPTION_LENGTH} characters`
+    return ''
+  }
+
   const openAdd = () => {
     setEditItem(null); setName(''); setPrice(''); setDescription('')
     setImageFile(null); setImagePreview(null)
-    setNameError(''); setPriceError('')
+    setNameError(''); setPriceError(''); setDescriptionError(''); setImageError('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
     setShowForm(true)
   }
 
   const openEdit = (item) => {
     setEditItem(item); setName(item.name); setPrice(item.price); setDescription(item.description || '')
     setImageFile(null); setImagePreview(item.image || null)
-    setNameError(''); setPriceError('')
+    setNameError(''); setPriceError(''); setDescriptionError(''); setImageError('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
     setShowForm(true)
   }
 
+  // ── Image handling with STRICT validation ──────────────────────────────────
   const handleImageChange = (e) => {
-    const file = e.target.files[0]
+    const file = e.target.files?.[0]
     if (!file) return
+
+    const check = validateImageFile(file)
+    if (!check.ok) {
+      // Reject invalid file BEFORE any state is set
+      toast.error(check.error)
+      setImageError(check.error)
+      // Reset input so user can pick another file
+      e.target.value = ''
+      return
+    }
+
+    // Valid file — accept it
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
+    setImageError('')
+  }
+
+  const handleRemoveImage = () => {
+    setImageFile(null)
+    setImagePreview(null)
+    setImageError('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const handleNameChange = (e) => {
-    const cleaned = e.target.value.replace(/[^A-Za-z0-9\s]/g, '')
+    const cleaned = e.target.value.replace(/[^A-Za-z0-9\s]/g, '').slice(0, MAX_NAME_LENGTH)
     setName(cleaned)
     if (nameError) setNameError('')
   }
@@ -84,7 +143,7 @@ const ServicesList = () => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
     const clean = pasted.replace(/[^A-Za-z0-9\s]/g, '')
-    setName(prev => prev + clean)
+    setName(prev => (prev + clean).slice(0, MAX_NAME_LENGTH))
     if (nameError) setNameError('')
   }
 
@@ -128,12 +187,26 @@ const ServicesList = () => {
     if (priceError) setPriceError('')
   }
 
+  const handleDescriptionChange = (e) => {
+    const val = e.target.value.slice(0, MAX_DESCRIPTION_LENGTH)
+    setDescription(val)
+    if (descriptionError) setDescriptionError('')
+  }
+
   const handleSubmit = async () => {
     const nameErr = validateServiceName(name)
     const priceErr = validatePrice(price)
+    const descErr = validateDescription(description)
+    let imageErr = ''
+    if (imageFile) {
+      const check = validateImageFile(imageFile)
+      if (!check.ok) imageErr = check.error
+    }
     setNameError(nameErr)
     setPriceError(priceErr)
-    if (nameErr || priceErr) return
+    setDescriptionError(descErr)
+    setImageError(imageErr)
+    if (nameErr || priceErr || descErr || imageErr) return
 
     const payload = {
       name: name.trim(),
@@ -305,12 +378,12 @@ const ServicesList = () => {
       {showForm && (
         <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4'>
           <div
-            className='bg-white w-full max-w-lg'
+            className='bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto'
             style={{ clipPath: 'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)' }}
           >
             {/* Modal Header */}
             <div
-              className='px-6 py-5'
+              className='px-6 py-5 sticky top-0 z-10'
               style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #1d4ed8' }}
             >
               <div className='flex items-center justify-between'>
@@ -337,6 +410,7 @@ const ServicesList = () => {
                   </label>
                   <input
                     value={name}
+                    maxLength={MAX_NAME_LENGTH}
                     onBeforeInput={handleNameBeforeInput}
                     onKeyDown={handleNameKeyDown}
                     onChange={handleNameChange}
@@ -348,9 +422,15 @@ const ServicesList = () => {
                       nameError ? 'border-red-400 focus:border-red-500' : 'border-neutral-300 focus:border-blue-500'
                     }`}
                   />
-                  {nameError && (
-                    <p className='font-sans text-xs text-red-500 mt-1.5'>{nameError}</p>
-                  )}
+                  <div className='flex items-center justify-between mt-1.5'>
+                    {nameError
+                      ? <p className='font-sans text-xs text-red-500'>{nameError}</p>
+                      : <span />
+                    }
+                    <p className={`font-sans text-[10px] ${name.length >= MAX_NAME_LENGTH ? 'text-amber-500 font-semibold' : 'text-neutral-400'}`}>
+                      {name.length}/{MAX_NAME_LENGTH}
+                    </p>
+                  </div>
                 </div>
                 <div>
                   <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
@@ -382,11 +462,23 @@ const ServicesList = () => {
                 </label>
                 <textarea
                   value={description}
-                  onChange={e => setDescription(e.target.value)}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
+                  onChange={handleDescriptionChange}
                   placeholder='e.g. Drop off your laundry with 1 detergent and 1 fabric conditioner. Max 7kg per load.'
                   rows={3}
-                  className='w-full px-4 py-2.5 border border-neutral-300 font-sans text-sm text-neutral-800 placeholder-neutral-400 focus:outline-none focus:border-blue-500 transition-colors bg-white resize-none'
+                  className={`w-full px-4 py-2.5 border font-sans text-sm text-neutral-800 placeholder-neutral-400 focus:outline-none transition-colors bg-white resize-none ${
+                    descriptionError ? 'border-red-400 focus:border-red-500' : 'border-neutral-300 focus:border-blue-500'
+                  }`}
                 />
+                <div className='flex items-center justify-between mt-1.5'>
+                  {descriptionError
+                    ? <p className='font-sans text-xs text-red-500'>{descriptionError}</p>
+                    : <span />
+                  }
+                  <p className={`font-sans text-[10px] ${description.length >= MAX_DESCRIPTION_LENGTH ? 'text-amber-500 font-semibold' : 'text-neutral-400'}`}>
+                    {description.length}/{MAX_DESCRIPTION_LENGTH}
+                  </p>
+                </div>
               </div>
 
               {/* Image Upload */}
@@ -395,39 +487,60 @@ const ServicesList = () => {
                   Service Image — optional
                 </p>
                 <div className='h-px bg-neutral-200 mb-4' />
-                <div className='flex items-center gap-4'>
+                <div className='flex items-start gap-4'>
                   <div
                     onClick={() => fileInputRef.current.click()}
-                    className='w-20 h-20 border border-neutral-300 flex items-center justify-center cursor-pointer hover:border-blue-500 transition-colors overflow-hidden bg-neutral-50 flex-shrink-0'
+                    className={`w-20 h-20 border flex items-center justify-center cursor-pointer hover:border-blue-500 transition-colors overflow-hidden bg-neutral-50 flex-shrink-0 ${
+                      imageError ? 'border-red-400' : 'border-neutral-300'
+                    }`}
                   >
                     {imagePreview
-                      ? <img src={imagePreview} className='w-full h-full object-cover' alt='preview'/>
-                      : <span className='text-2xl text-neutral-300'>+</span>
+                      ? <img src={imagePreview} className='w-full h-full object-cover' alt='preview'
+                          onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                      : <span className='font-sans text-[10px] text-neutral-400 text-center px-1 leading-tight'>
+                          JPG / PNG / WEBP
+                        </span>
                     }
                   </div>
-                  <div>
-                    <button
-                      type='button'
-                      onClick={() => fileInputRef.current.click()}
-                      className='group relative overflow-hidden border border-blue-300 text-blue-600 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2'
-                      style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
-                    >
-                      <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
-                      <span className='relative z-10'>{imagePreview ? 'Change Image' : 'Upload Image'}</span>
-                    </button>
-                    {imagePreview && (
+                  <div className='flex-1 min-w-0'>
+                    <div className='flex flex-wrap items-center gap-2'>
                       <button
                         type='button'
-                        onClick={() => { setImageFile(null); setImagePreview(null); fileInputRef.current.value = '' }}
-                        className='ml-2 font-sans text-xs font-bold uppercase tracking-[0.15em] text-red-500 hover:text-red-700 transition-colors'
+                        onClick={() => fileInputRef.current.click()}
+                        className='group relative overflow-hidden border border-blue-300 text-blue-600 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2'
+                        style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
                       >
-                        Remove
+                        <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
+                        <span className='relative z-10'>{imagePreview ? 'Change Image' : 'Upload Image'}</span>
                       </button>
+                      {imagePreview && (
+                        <button
+                          type='button'
+                          onClick={handleRemoveImage}
+                          className='font-sans text-xs font-bold uppercase tracking-[0.15em] text-red-500 hover:text-red-700 transition-colors'
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className='font-sans text-xs text-neutral-400 mt-1.5'>
+                      JPG, PNG, WEBP — max {MAX_IMAGE_SIZE_MB}MB
+                    </p>
+                    {imageFile && imageFile.type.startsWith('image/') && (
+                      <p className='font-sans text-xs text-blue-600 mt-0.5 truncate'>{imageFile.name}</p>
                     )}
-                    <p className='font-sans text-xs text-neutral-400 mt-1.5'>JPG, PNG, WEBP — max 5MB</p>
+                    {imageError && (
+                      <p className='font-sans text-[11px] text-red-500 mt-1'>{imageError}</p>
+                    )}
                   </div>
                 </div>
-                <input ref={fileInputRef} type='file' accept='image/*' onChange={handleImageChange} className='hidden'/>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  accept='image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
+                  onChange={handleImageChange}
+                  className='hidden'
+                />
               </div>
 
             </div>

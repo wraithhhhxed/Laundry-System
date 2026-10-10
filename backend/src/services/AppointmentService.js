@@ -24,6 +24,11 @@ const isTaguigAddress = (addr) => {
 const computeDeliveryFee = (basketCount) =>
   basketCount > 0 ? 30 + 20 * (basketCount - 1) : 0;
 
+const computeTripFee = (basketCount, intakeMethod, fulfillmentMethod) => {
+  const trips = (intakeMethod === 'RIDER_PICKUP' ? 1 : 0) + (fulfillmentMethod === 'DELIVERY' ? 1 : 0);
+  return basketCount > 0 && trips > 0 ? (15 + 10 * (basketCount - 1)) * trips : 0;
+};
+
 const toUserSnapshot = (u) => u ? { id: u.id, name: u.name, email: u.email, phone: u.phone, image: u.image } : null;
 
 const APPROVE_WINDOW_HOURS = 24;
@@ -46,9 +51,18 @@ class AppointmentService {
     if (!branch) throw new ApiError(404, 'Branch not found');
     if (!branch.available) throw new ApiError(400, 'Branch not available');
 
-    if (!isTaguigAddress(extraDetails.pickupAddress))
+    const intakeMethod = extraDetails.intakeMethod || 'RIDER_PICKUP';
+    const fulfillmentMethod = extraDetails.fulfillmentMethod || 'DELIVERY';
+    if (!['RIDER_PICKUP', 'SELF_DROPOFF'].includes(intakeMethod))
+      throw new ApiError(400, 'Invalid drop-off option');
+    if (!['DELIVERY', 'SELF_PICKUP'].includes(fulfillmentMethod))
+      throw new ApiError(400, 'Invalid pick-up option');
+
+    if (intakeMethod === 'RIDER_PICKUP' && !isTaguigAddress(extraDetails.pickupAddress))
       throw new ApiError(400, 'Pickup address must be within Taguig City');
-    if (extraDetails.deliveryAddress && !isTaguigAddress(extraDetails.deliveryAddress))
+    if (fulfillmentMethod === 'DELIVERY' && intakeMethod === 'SELF_DROPOFF' && !extraDetails.deliveryAddress)
+      throw new ApiError(400, 'Delivery address is required');
+    if (fulfillmentMethod === 'DELIVERY' && extraDetails.deliveryAddress && !isTaguigAddress(extraDetails.deliveryAddress))
       throw new ApiError(400, 'Delivery address must be within Taguig City');
 
     const slotDateTime = new Date(`${slotDate}T${slotTime}`);
@@ -62,7 +76,7 @@ class AppointmentService {
       throw new ApiError(400, `Bookings can only be made up to ${MAX_ADVANCE_DAYS} days in advance`);
 
 
-    const deliveryFee = computeDeliveryFee(servicesInput?.length || 0);
+    const deliveryFee = computeTripFee(servicesInput?.length || 0, intakeMethod, fulfillmentMethod);
 
     if (!servicesInput || servicesInput.length === 0)
       throw new ApiError(400, 'At least one service is required');
@@ -388,7 +402,7 @@ class AppointmentService {
       if (addedPriceTotal > 0) {
         const newServicesTotal = appointment.servicesTotal + addedPriceTotal;
         const newDeliveryFee = (appointment.deliveryFee ?? 0) > 0
-          ? computeDeliveryFee(appointment.services.length + addedBaskets)
+          ? computeTripFee(appointment.services.length + addedBaskets, appointment.intakeMethod, appointment.fulfillmentMethod)
           : 0;
         const newSubtotal = newServicesTotal + appointment.addOnsTotal + newDeliveryFee - appointment.discountAmount;
         const newFinalAmount = parseFloat(newSubtotal.toFixed(2));
@@ -756,6 +770,13 @@ class AppointmentService {
         throw new ApiError(400, 'Rider can only be dispatched at or after the scheduled pickup time');
     }
 
+    if (appointment.bookingSource === 'ONLINE') {
+      if (appointment.intakeMethod === 'SELF_DROPOFF' && ['rider_dispatched', 'picked_up'].includes(newStatus))
+        throw new ApiError(400, 'This booking is a self drop-off, so no rider pickup is needed');
+      if (appointment.fulfillmentMethod === 'SELF_PICKUP' && newStatus === 'out_for_delivery')
+        throw new ApiError(400, 'This booking is for self pick-up at the branch, so it cannot go out for delivery');
+    }
+
     const updates = { deliveryStatus: newStatus };
     if (newStatus === 'delivered') updates.isCompleted = true;
 
@@ -889,6 +910,18 @@ class AppointmentService {
         'Laundry in Progress',
         'Your laundry is currently being processed.'
       );
+
+      // Self drop-off orders never reach "Picked Up", so add-on stock is deducted here instead.
+      if (appointment.bookingSource === 'ONLINE' && appointment.intakeMethod === 'SELF_DROPOFF'
+          && Array.isArray(appointment.addOns) && appointment.addOns.length > 0) {
+        for (const addOn of appointment.addOns) {
+          try {
+            await inventoryService.deduct(appointment.branchId, addOn.productId, addOn.quantity);
+          } catch (err) {
+            console.warn(`[Inventory] Failed to deduct: ${err.message}`);
+          }
+        }
+      }
     }
 
     await AuditService.logStatusChange(

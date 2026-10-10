@@ -3,6 +3,12 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 
+// ─── Max length for password fields ─────────────────────────────────
+const MAX_PASSWORD = 100
+
+// ─── Sanitizer: just enforces length cap ────────────────────────────
+const sanitizePassword = (v) => String(v || '').slice(0, MAX_PASSWORD)
+
 // Eye icons (same as Login)
 const EyeOpen = () => (
   <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none'
@@ -22,7 +28,7 @@ const EyeClosed = () => (
 
 const inputCls = 'w-full px-4 py-3 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white'
 
-const PasswordInput = ({ value, onChange, placeholder }) => {
+const PasswordInput = ({ value, onChange, placeholder, max }) => {
   const [show, setShow] = useState(false)
   return (
     <div className='relative'>
@@ -32,7 +38,10 @@ const PasswordInput = ({ value, onChange, placeholder }) => {
         value={value}
         onChange={onChange}
         placeholder={placeholder}
+        maxLength={max}
+        onDrop={e => e.preventDefault()}
         style={{ paddingRight: '2.75rem' }}
+        autoComplete='new-password'
         required
       />
       <button
@@ -57,10 +66,11 @@ export default function ResetPassword() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!password.trim())          return toast.error('Please enter a new password.')
-    if (!confirm.trim())           return toast.error('Please confirm your password.')
-    if (password !== confirm)      return toast.error('Passwords do not match.')
-    if (password.length < 8)       return toast.error('Password must be at least 8 characters.')
+    if (!password.trim())               return toast.error('Please enter a new password.')
+    if (password.length > MAX_PASSWORD) return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters.`)
+    if (!confirm.trim())                return toast.error('Please confirm your password.')
+    if (password !== confirm)           return toast.error('Passwords do not match.')
+    if (password.length < 8)            return toast.error('Password must be at least 8 characters.')
 
     setLoading(true)
     try {
@@ -75,88 +85,63 @@ export default function ResetPassword() {
     }
   }
 
-  return (
-    <div style={{ fontFamily: "'Georgia', serif" }} className='bg-white min-h-[80vh] flex'>
+  const counterCls = (len) =>
+    `ml-1 ${len >= MAX_PASSWORD ? 'text-amber-500 font-semibold' : 'text-blue-300/60 font-normal'}`
 
-      {/* ── LEFT PANEL ── */}
-      <div className='hidden md:flex w-2/5 bg-blue-600 flex-col justify-between px-12 py-14 relative overflow-hidden flex-shrink-0'>
-        <div
-          className='absolute inset-0 pointer-events-none'
-          style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%)' }}
-        />
-        <div className='relative z-10'>
-          <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans'>Selfie Wash</span>
-          <div className='h-px bg-white/10 mt-3' />
-        </div>
-        <div className='relative z-10'>
-          <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans block mb-4'>New Password</span>
-          <h2
-            className='leading-none text-white mb-6'
-            style={{ fontSize: 'clamp(36px, 4vw, 68px)', fontWeight: 700, letterSpacing: '-0.03em' }}
+  return (
+    <div
+      style={{ fontFamily: "'Georgia', serif" }}
+      className='bg-white min-h-[80vh] flex items-center justify-center px-4 py-14'
+    >
+      <div className='w-full max-w-sm mx-auto'>
+
+        {/* Header */}
+        <div className='mb-8 text-center'>
+          <span className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans block mb-3 font-bold'>
+            {done ? 'Success' : ''}
+          </span>
+          <div className='h-px bg-blue-100 mb-7' />
+          <h1
+            className='leading-none text-blue-900'
+            style={{ fontSize: 'clamp(28px, 4vw, 44px)', fontWeight: 700, letterSpacing: '-0.03em' }}
           >
-            {done ? <>All<br />done!</> : <>Almost<br />there.</>}
-          </h2>
-          <p className='text-white/60 font-sans text-sm leading-relaxed max-w-xs'>
+            {done ? 'Password Reset.' : 'Set New Password.'}
+          </h1>
+          <p className='font-sans text-sm text-neutral-400 mt-3'>
             {done
-              ? 'Your password has been reset. Taking you back to login.'
-              : 'Choose a strong password with at least 8 characters.'}
+              ? 'Redirecting you to login...'
+              : `Enter and confirm your new password (max ${MAX_PASSWORD}).`}
           </p>
         </div>
-        <div className='relative z-10 grid grid-cols-3 gap-px bg-white/10'>
-          {['Secure', 'Quick', 'Simple'].map((label, i) => (
-            <div key={label} className='bg-blue-600 px-4 py-5 flex flex-col gap-1'>
-              <span className='text-white/20 font-sans font-bold leading-none' style={{ fontSize: '26px' }}>
-                0{i + 1}
-              </span>
-              <span className='font-sans text-xs text-white/60 uppercase tracking-widest'>{label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      {/* ── RIGHT PANEL ── */}
-      <div className='flex-1 flex flex-col justify-center px-8 md:px-14 py-14'>
-        <div className='max-w-sm w-full mx-auto'>
-
-          <div className='mb-8'>
-            <span className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans block mb-3'>
-              {done ? 'Success' : 'New Password'}
-            </span>
-            <div className='h-px bg-blue-100 mb-7' />
-            <h1
-              className='leading-none text-blue-900'
-              style={{ fontSize: 'clamp(32px, 4vw, 52px)', fontWeight: 700, letterSpacing: '-0.03em' }}
-            >
-              {done ? 'Password Reset.' : 'Set New Password.'}
-            </h1>
-            <p className='font-sans text-sm text-neutral-400 mt-2'>
-              {done
-                ? 'Redirecting you to login...'
-                : 'Enter and confirm your new password below.'}
-            </p>
-          </div>
+        {/* Card */}
+        <div className='bg-white border border-blue-100 shadow-sm p-8'>
 
           {!done && (
-            <form onSubmit={handleSubmit} className='flex flex-col gap-4'>
+            <form onSubmit={handleSubmit} className='flex flex-col gap-5'>
               <div className='flex flex-col gap-1.5'>
-                <label className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans'>
-                  New Password
+                <label className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans flex items-center justify-between'>
+                  <span>New Password</span>
+                  <span className={counterCls(password.length)}>({password.length}/{MAX_PASSWORD})</span>
                 </label>
                 <PasswordInput
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={e => setPassword(sanitizePassword(e.target.value))}
                   placeholder='Min. 8 characters'
+                  max={MAX_PASSWORD}
                 />
               </div>
 
               <div className='flex flex-col gap-1.5'>
-                <label className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans'>
-                  Confirm Password
+                <label className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans flex items-center justify-between'>
+                  <span>Confirm Password</span>
+                  <span className={counterCls(confirm.length)}>({confirm.length}/{MAX_PASSWORD})</span>
                 </label>
                 <PasswordInput
                   value={confirm}
-                  onChange={e => setConfirm(e.target.value)}
+                  onChange={e => setConfirm(sanitizePassword(e.target.value))}
                   placeholder='Repeat your password'
+                  max={MAX_PASSWORD}
                 />
                 {confirm && confirm !== password && (
                   <p className='font-sans text-[10px] text-red-400 uppercase tracking-widest'>Passwords do not match</p>
@@ -179,17 +164,40 @@ export default function ResetPassword() {
             </form>
           )}
 
-          <div className='mt-6'>
-            <div className='h-px bg-blue-100 mb-5' />
-            <p className='font-sans text-sm text-neutral-400 text-center'>
-              Remembered your password?{' '}
-              <Link to='/login' className='text-blue-500 hover:text-blue-700 cursor-pointer transition-colors'>
+          {done && (
+            <div className='text-center py-4'>
+              <div className='inline-flex items-center justify-center w-14 h-14 rounded-full bg-green-50 border border-green-200 mb-5'>
+                <svg xmlns='http://www.w3.org/2000/svg' className='w-7 h-7 text-green-500' fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={2.5}>
+                  <path strokeLinecap='round' strokeLinejoin='round' d='M5 13l4 4L19 7' />
+                </svg>
+              </div>
+              <p className='font-sans text-sm text-neutral-500 mb-6'>
+                Your password has been updated successfully.
+              </p>
+              <Link
+                to='/login'
+                className='inline-block bg-blue-600 text-white py-3 px-6 font-sans text-xs tracking-widest uppercase font-bold hover:bg-blue-700 transition-colors'
+                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}
+              >
                 Back to Login
               </Link>
-            </p>
-          </div>
+            </div>
+          )}
+
+          {!done && (
+            <>
+              <div className='h-px bg-blue-100 my-6' />
+              <p className='font-sans text-sm text-neutral-400 text-center'>
+                Remembered your password?{' '}
+                <Link to='/login' className='text-blue-500 hover:text-blue-700 cursor-pointer transition-colors'>
+                  Back to Login
+                </Link>
+              </p>
+            </>
+          )}
 
         </div>
+
       </div>
     </div>
   )

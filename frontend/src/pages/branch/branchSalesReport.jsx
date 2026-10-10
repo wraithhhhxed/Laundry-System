@@ -54,11 +54,13 @@ const FILTER_OPTIONS = ['today', 'week', 'month', 'custom']
 const BranchSalesReport = () => {
   const { bToken, backendUrl } = useContext(BranchesContext)
 
-  const [filter,  setFilter]  = useState('today')
-  const [from,    setFrom]    = useState('')
-  const [to,      setTo]      = useState('')
-  const [report,  setReport]  = useState(null)
-  const [loading, setLoading] = useState(false)
+  const [filter,        setFilter]        = useState('today')
+  const [from,          setFrom]          = useState('')
+  const [to,            setTo]            = useState('')
+  const [report,        setReport]        = useState(null)
+  const [loading,       setLoading]       = useState(false)
+  const [pdfLoading,    setPdfLoading]    = useState(false)
+  const [excelLoading,  setExcelLoading]  = useState(false)
 
   const printRef = useRef()
 
@@ -90,120 +92,475 @@ const BranchSalesReport = () => {
     }
   }
 
+  // ─── PRINT (dedicated print window) ──────────────────────────────────────
   const handlePrint = () => {
-    const win = window.open('', '_blank')
-    win.document.write(`<html><head><title>${BRAND} – Sales Report</title>
-      <style>body{font-family:Arial,sans-serif;font-size:12px;padding:24px}
-      h1{font-size:18px;color:#2563eb;margin-bottom:4px}
-      h2{font-size:13px;margin:20px 0 8px;color:#333;border-bottom:1px solid #dbeafe;padding-bottom:4px}
-      table{width:100%;border-collapse:collapse;margin-bottom:16px}
-      th{background:#eff6ff;text-align:left;padding:6px 10px;font-size:11px;text-transform:uppercase;color:#2563eb}
-      td{padding:6px 10px;border-top:1px solid #dbeafe}.right{text-align:right}</style>
-      </head><body>${printRef.current?.innerHTML || ''}</body></html>`)
-    win.document.close(); win.print()
+    if (!report) return
+    try {
+      const printWindow = window.open('', '_blank', 'width=900,height=750')
+      if (!printWindow) {
+        toast.error('Please allow pop-ups to print the report')
+        return
+      }
+
+      const { summary: s, kgRevenue, perService, promos, filterLabel } = report
+      const genDate = new Date().toLocaleString('en-PH')
+
+      const periodLabel = (() => {
+        if (filterLabel === 'today') return 'Today'
+        if (filterLabel === 'week')  return 'This Week'
+        if (filterLabel === 'month') return 'This Month'
+        return `${from} → ${to}`
+      })()
+
+      const table = (headers, rows, alignRightFrom = 1) => `
+        <table>
+          <thead>
+            <tr>${headers.map((h, i) => `<th class="${i >= alignRightFrom ? 'right' : ''}">${h}</th>`).join('')}</tr>
+          </thead>
+          <tbody>
+            ${rows.length === 0
+              ? `<tr><td colspan="${headers.length}" style="text-align:center;color:#999;padding:12px;">No data</td></tr>`
+              : rows.map(r => `<tr>${r.map((c, i) => `<td class="${i >= alignRightFrom ? 'right' : ''}">${c ?? ''}</td>`).join('')}</tr>`).join('')
+            }
+          </tbody>
+        </table>`
+
+      const summaryRows = [
+        ['Gross Revenue',  fmt(s.grossRevenue)],
+        ['After Discount', fmt(s.afterDiscount)],
+        ['VAT Collected',  fmt(s.vatCollected)],
+        ['Net Revenue',    fmt(s.netRevenue)],
+        ['Total Discounts', fmt(s.totalDiscount)],
+        ['Total Appointments', String(s.totalCount ?? 0)],
+      ]
+
+      const perServiceRows = perService.map(r => [r.name, r.count, fmt(r.revenue)])
+      const promoRows      = promos.map(r => [r.code, r.uses, fmt(r.totalDiscount)])
+
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${BRAND} — Sales Report</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      font-family: Helvetica, Arial, sans-serif;
+      color: #1e1e32;
+      font-size: 11px;
+      background: #fff;
+    }
+    @page { size: A4; margin: 14mm; }
+    body { padding: 0; }
+
+    h1 {
+      font-size: 22px;
+      color: #2563eb;
+      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+    }
+    .sub { color: #787890; font-size: 10px; margin-bottom: 20px; }
+    h2 {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      color: #2563eb;
+      margin: 22px 0 8px;
+      font-weight: bold;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #dbeafe;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card {
+      border: 1px solid #dbeafe;
+      padding: 10px 12px;
+      background: #f0f7ff;
+    }
+    .card .label {
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #2563eb;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    .card .value { font-size: 14px; font-weight: bold; color: #1e1e32; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 4px;
+    }
+    th {
+      background: #2563eb;
+      color: #fff;
+      padding: 7px 8px;
+      text-align: left;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    th.right { text-align: right; }
+    td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 7px 8px;
+      font-size: 10px;
+      color: #1e1e32;
+    }
+    td.right { text-align: right; }
+    tbody tr:nth-child(even) td { background: #f8f9ff; }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .footer {
+      margin-top: 30px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+      font-size: 9px;
+      color: #999;
+      text-align: center;
+    }
+    @media print {
+      h2 { page-break-after: avoid; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <h1>${BRAND} — Sales Report</h1>
+  <p class="sub">Period: ${periodLabel} · Generated: ${genDate}</p>
+
+  <h2>Summary</h2>
+  <div class="grid">
+    ${summaryRows.slice(0, 4).map(([l, v]) => `
+      <div class="card">
+        <div class="label">${l}</div>
+        <div class="value">${v}</div>
+      </div>`).join('')}
+  </div>
+
+  <h2>Period Breakdown</h2>
+  <div class="grid-3">
+    <div class="card">
+      <div class="label">Total Appointments</div>
+      <div class="value">${s.totalCount ?? 0}</div>
+    </div>
+    <div class="card">
+      <div class="label">Total Discounts</div>
+      <div class="value">${fmt(s.totalDiscount)}</div>
+    </div>
+    <div class="card">
+      <div class="label">KG Revenue</div>
+      <div class="value">${fmt(kgRevenue)}</div>
+    </div>
+  </div>
+
+  ${perServiceRows.length ? `
+    <h2>Revenue by Service</h2>
+    ${table(['Service', 'Bookings', 'Revenue'], perServiceRows, 1)}
+  ` : ''}
+
+  ${promoRows.length ? `
+    <h2>Promo Code Usage</h2>
+    ${table(['Code', 'Uses', 'Discount Given'], promoRows, 1)}
+  ` : ''}
+
+  <div class="footer">
+    ${BRAND} · Confidential · This is a system-generated report.
+  </div>
+
+  <script>
+    window.onload = function () {
+      setTimeout(function () {
+        try {
+          window.focus();
+          window.print();
+          setTimeout(function () { window.close(); }, 800);
+        } catch (e) { console.log('Print cancelled'); }
+      }, 300);
+    };
+  <\/script>
+</body>
+</html>`
+
+      printWindow.document.open()
+      printWindow.document.write(html)
+      printWindow.document.close()
+    } catch (err) {
+      console.error('[BranchSalesReport] Print error:', err)
+      toast.error('Print failed')
+    }
   }
 
+  // ─── PDF EXPORT ──────────────────────────────────────────────────────────
   const handlePDF = () => {
     if (!report) return
-    const { summary: s, kgRevenue, perService, promos } = report
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
-    doc.setFontSize(16).setTextColor('#2563eb').text(BRAND, 40, 40)
-    doc.setFontSize(11).setTextColor('#333').text('Sales Report', 40, 58)
-    doc.setFontSize(9).setTextColor('#9ca3af').text(`Period: ${filter}`, 40, 72)
-    doc.setFontSize(11).setTextColor('#333').text('Summary', 40, 96)
-    autoTable(doc, {
-      startY: 104,
-      head: [['Gross Revenue', 'After Discount', 'VAT Collected', 'Net Revenue']],
-      body: [[fmt(s.grossRevenue), fmt(s.afterDiscount), fmt(s.vatCollected), fmt(s.netRevenue)]],
-      headStyles: { fillColor: [37, 99, 235], fontSize: 9 },
-      bodyStyles: { fontSize: 9 },
-      margin: { left: 40, right: 40 },
-    })
-    if (perService.length) {
+    setPdfLoading(true)
+    try {
+      const { summary: s, kgRevenue, perService, promos, filterLabel } = report
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
+
+      const BLUE = [37, 99, 235]
+      const DARK = [30, 30, 50]
+      const GRAY = [120, 120, 140]
+      const WHITE = [255, 255, 255]
+
+      // Header banner
+      doc.setFillColor(...BLUE)
+      doc.rect(0, 0, doc.internal.pageSize.getWidth(), 40, 'F')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(14)
+      doc.setTextColor(...WHITE)
+      doc.text(BRAND, 40, 25)
+
+      doc.setFontSize(16)
+      doc.setTextColor(...DARK)
+      doc.text('Sales Report', 40, 70)
+
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9)
+      doc.setTextColor(...GRAY)
+      doc.text(`Period: ${filterLabel}`, 40, 86)
+      doc.text(`Generated: ${new Date().toLocaleString('en-PH')}`, 40, 100)
+
+      // Summary
       autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 18,
-        head: [['Service', 'Bookings', 'Revenue']],
-        body: perService.map(r => [r.name, r.count, fmt(r.revenue)]),
-        headStyles: { fillColor: [37, 99, 235], fontSize: 9 },
-        bodyStyles: { fontSize: 9 },
+        startY: 116,
+        head: [['Gross Revenue', 'After Discount', 'VAT Collected', 'Net Revenue']],
+        body: [[fmt(s.grossRevenue), fmt(s.afterDiscount), fmt(s.vatCollected), fmt(s.netRevenue)]],
+        headStyles: { fillColor: BLUE, fontSize: 9, textColor: WHITE },
+        bodyStyles: { fontSize: 9, textColor: DARK },
         margin: { left: 40, right: 40 },
       })
-    }
-    const afterService = doc.lastAutoTable?.finalY ?? 104
-    doc.setFontSize(10).setTextColor('#555').text(`KG Revenue: ${fmt(kgRevenue)}`, 40, afterService + 22)
-    if (promos.length) {
+
+      let y = doc.lastAutoTable.finalY + 12
+
+      // Period breakdown
       autoTable(doc, {
-        startY: afterService + 36,
-        head: [['Promo Code', 'Uses', 'Discount Given']],
-        body: promos.map(r => [r.code, r.uses, fmt(r.totalDiscount)]),
-        headStyles: { fillColor: [37, 99, 235], fontSize: 9 },
-        bodyStyles: { fontSize: 9 },
+        startY: y,
+        head: [['Total Appointments', 'Total Discounts', 'KG Revenue']],
+        body: [[String(s.totalCount ?? 0), fmt(s.totalDiscount), fmt(kgRevenue)]],
+        headStyles: { fillColor: BLUE, fontSize: 9, textColor: WHITE },
+        bodyStyles: { fontSize: 9, textColor: DARK },
         margin: { left: 40, right: 40 },
       })
+      y = doc.lastAutoTable.finalY + 18
+
+      // Per service
+      if (perService.length) {
+        autoTable(doc, {
+          startY: y,
+          head: [['Service', 'Bookings', 'Revenue']],
+          body: perService.map(r => [r.name, r.count, fmt(r.revenue)]),
+          headStyles: { fillColor: BLUE, fontSize: 9, textColor: WHITE },
+          bodyStyles: { fontSize: 9, textColor: DARK },
+          alternateRowStyles: { fillColor: [248, 248, 255] },
+          margin: { left: 40, right: 40 },
+        })
+        y = doc.lastAutoTable.finalY + 18
+      }
+
+      // Promos
+      if (promos.length) {
+        autoTable(doc, {
+          startY: y,
+          head: [['Promo Code', 'Uses', 'Discount Given']],
+          body: promos.map(r => [r.code, r.uses, fmt(r.totalDiscount)]),
+          headStyles: { fillColor: BLUE, fontSize: 9, textColor: WHITE },
+          bodyStyles: { fontSize: 9, textColor: DARK },
+          alternateRowStyles: { fillColor: [248, 248, 255] },
+          margin: { left: 40, right: 40 },
+        })
+      }
+
+      doc.save(`SalesReport-${filter}-${Date.now()}.pdf`)
+      toast.success('PDF downloaded')
+    } catch (err) {
+      console.error('[BranchSalesReport] PDF error:', err)
+      toast.error('PDF generation failed')
+    } finally {
+      setPdfLoading(false)
     }
-    doc.save(`SalesReport-${filter}-${Date.now()}.pdf`)
   }
 
+  // ─── CSV EXPORT ──────────────────────────────────────────────────────────
   const handleCSV = () => {
     if (!report) return
-    const { summary: s, kgRevenue, perService, promos } = report
-    const rows = [
-      [`${BRAND} – SALES REPORT`], [`Period: ${filter}`], [],
-      ['=== SUMMARY ==='],
-      ['Gross Revenue', fmt(s.grossRevenue)], ['After Discount', fmt(s.afterDiscount)],
-      ['VAT Collected', fmt(s.vatCollected)], ['Net Revenue', fmt(s.netRevenue)],
-      ['Total Discounts', fmt(s.totalDiscount)], ['Total Appointments', s.totalCount], [],
-      ['=== PER SERVICE ==='], ['Service', 'Bookings', 'Revenue'],
-      ...perService.map(r => [r.name, r.count, fmt(r.revenue)]), [],
-      ['=== KG REVENUE ==='], ['KG Revenue', fmt(kgRevenue)], [],
-      ['=== PROMO CODES ==='], ['Code', 'Uses', 'Discount Given'],
-      ...promos.map(r => [r.code, r.uses, fmt(r.totalDiscount)]),
-    ]
-    const csv  = rows.map(r => r.join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url  = URL.createObjectURL(blob)
-    const a    = document.createElement('a'); a.href = url; a.download = `SalesReport-${filter}.csv`; a.click()
-    URL.revokeObjectURL(url)
+    try {
+      const { summary: s, kgRevenue, perService, promos, filterLabel } = report
+      const escape = (v) => {
+        const str = String(v ?? '')
+        return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
+      }
+      const rows = [
+        [`${BRAND} – SALES REPORT`], [`Period: ${filterLabel}`], [],
+        ['=== SUMMARY ==='],
+        ['Gross Revenue', fmt(s.grossRevenue)], ['After Discount', fmt(s.afterDiscount)],
+        ['VAT Collected', fmt(s.vatCollected)], ['Net Revenue', fmt(s.netRevenue)],
+        ['Total Discounts', fmt(s.totalDiscount)], ['Total Appointments', s.totalCount], [],
+        ['=== PER SERVICE ==='], ['Service', 'Bookings', 'Revenue'],
+        ...perService.map(r => [r.name, r.count, fmt(r.revenue)]), [],
+        ['=== KG REVENUE ==='], ['KG Revenue', fmt(kgRevenue)], [],
+        ['=== PROMO CODES ==='], ['Code', 'Uses', 'Discount Given'],
+        ...promos.map(r => [r.code, r.uses, fmt(r.totalDiscount)]),
+      ]
+      const csv = rows.map(r => r.map(escape).join(',')).join('\n')
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `SalesReport-${filter}.csv`
+      document.body.appendChild(a); a.click(); document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      toast.success('CSV downloaded')
+    } catch (err) {
+      console.error('[BranchSalesReport] CSV error:', err)
+      toast.error('CSV generation failed')
+    }
   }
 
+  // ─── EXCEL EXPORT ────────────────────────────────────────────────────────
   const handleExcel = async () => {
     if (!report) return
-    const { summary: s, kgRevenue, perService, promos } = report
-    const wb = new ExcelJS.Workbook(); wb.creator = BRAND
-    const hStyle = { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2563EB' } }, alignment: { horizontal: 'center' } }
-    const titleStyle = { font: { bold: true, size: 13, color: { argb: 'FF2563EB' } } }
-    const ws1 = wb.addWorksheet('Summary')
-    ws1.getCell('A1').value = BRAND; ws1.getCell('A1').style = titleStyle
-    ws1.getCell('A2').value = `Period: ${filter}`; ws1.addRow([])
-    const h1 = ws1.addRow(['Metric', 'Amount']); h1.eachCell(c => { c.style = hStyle })
-    ws1.columns = [{ width: 24 }, { width: 18 }]
-    ;[['Gross Revenue', fmt(s.grossRevenue)], ['After Discount', fmt(s.afterDiscount)],
-      ['VAT Collected', fmt(s.vatCollected)], ['Net Revenue', fmt(s.netRevenue)],
-      ['Total Discounts', fmt(s.totalDiscount)], ['Total Appointments', s.totalCount],
-    ].forEach(r => ws1.addRow(r))
-    if (perService.length) {
-      const ws2 = wb.addWorksheet('Per Service')
-      ws2.getCell('A1').value = BRAND; ws2.getCell('A1').style = titleStyle; ws2.addRow([])
-      const h2 = ws2.addRow(['Service', 'Bookings', 'Revenue']); h2.eachCell(c => { c.style = hStyle })
-      ws2.columns = [{ width: 28 }, { width: 12 }, { width: 18 }]
-      perService.forEach(r => ws2.addRow([r.name, r.count, fmt(r.revenue)]))
+    setExcelLoading(true)
+    try {
+      const { summary: s, kgRevenue, perService, promos, filterLabel } = report
+      const wb = new ExcelJS.Workbook()
+      wb.creator = BRAND
+      wb.created = new Date()
+
+      const hStyle = {
+        font: { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2563EB' } },
+        alignment: { horizontal: 'center', vertical: 'middle' },
+        border: {
+          top: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+          bottom: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+          left: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+          right: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+        },
+      }
+      const titleStyle = { font: { bold: true, size: 14, color: { argb: 'FF2563EB' } } }
+      const subStyle   = { font: { size: 9, italic: true, color: { argb: 'FF787890' } } }
+
+      const addTitle = (ws, span) => {
+        ws.mergeCells('A1', String.fromCharCode(64 + span) + '1')
+        const tc = ws.getCell('A1')
+        tc.value = BRAND
+        tc.style = titleStyle
+        tc.alignment = { horizontal: 'center', vertical: 'middle' }
+        ws.getRow(1).height = 26
+
+        ws.mergeCells('A2', String.fromCharCode(64 + span) + '2')
+        const sc = ws.getCell('A2')
+        sc.value = `Period: ${filterLabel}  •  Generated: ${new Date().toLocaleString('en-PH')}`
+        sc.style = subStyle
+        sc.alignment = { horizontal: 'center' }
+        ws.getRow(2).height = 16
+
+        ws.addRow([])
+      }
+
+      // Summary sheet
+      const ws1 = wb.addWorksheet('Summary')
+      addTitle(ws1, 2)
+      const h1 = ws1.addRow(['Metric', 'Amount'])
+      h1.eachCell(c => { c.style = hStyle })
+      h1.height = 20
+      ws1.columns = [{ width: 26 }, { width: 22 }]
+      ;[
+        ['Gross Revenue', fmt(s.grossRevenue)],
+        ['After Discount', fmt(s.afterDiscount)],
+        ['VAT Collected', fmt(s.vatCollected)],
+        ['Net Revenue', fmt(s.netRevenue)],
+        ['Total Discounts', fmt(s.totalDiscount)],
+        ['Total Appointments', s.totalCount ?? 0],
+      ].forEach((r, i) => {
+        const row = ws1.addRow(r)
+        row.eachCell(cell => {
+          cell.font = { size: 10, color: { argb: 'FF1E1E32' } }
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i % 2 === 1 ? 'FFDBEAFE' : 'FFFFFFFF' } }
+          cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
+          cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
+        })
+        row.height = 18
+      })
+
+      // Per Service sheet
+      if (perService.length) {
+        const ws2 = wb.addWorksheet('Per Service')
+        addTitle(ws2, 3)
+        const h2 = ws2.addRow(['Service', 'Bookings', 'Revenue'])
+        h2.eachCell(c => { c.style = hStyle }); h2.height = 20
+        ws2.columns = [{ width: 32 }, { width: 14 }, { width: 18 }]
+        perService.forEach((r, i) => {
+          const row = ws2.addRow([r.name, r.count, fmt(r.revenue)])
+          row.eachCell(cell => {
+            cell.font = { size: 10, color: { argb: 'FF1E1E32' } }
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i % 2 === 1 ? 'FFDBEAFE' : 'FFFFFFFF' } }
+            cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
+            cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
+          })
+          row.height = 18
+        })
+      }
+
+      // KG Revenue sheet
+      const ws3 = wb.addWorksheet('KG Revenue')
+      addTitle(ws3, 2)
+      const h3 = ws3.addRow(['Category', 'Revenue'])
+      h3.eachCell(c => { c.style = hStyle }); h3.height = 20
+      ws3.columns = [{ width: 22 }, { width: 20 }]
+      const kgRow = ws3.addRow(['KG Revenue', fmt(kgRevenue)])
+      kgRow.eachCell(cell => {
+        cell.font = { size: 10, color: { argb: 'FF1E1E32' } }
+        cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
+        cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
+      })
+
+      // Promo Codes sheet
+      if (promos.length) {
+        const ws4 = wb.addWorksheet('Promo Codes')
+        addTitle(ws4, 3)
+        const h4 = ws4.addRow(['Code', 'Uses', 'Discount Given'])
+        h4.eachCell(c => { c.style = hStyle }); h4.height = 20
+        ws4.columns = [{ width: 24 }, { width: 12 }, { width: 20 }]
+        promos.forEach((r, i) => {
+          const row = ws4.addRow([r.code, r.uses, fmt(r.totalDiscount)])
+          row.eachCell(cell => {
+            cell.font = { size: 10, color: { argb: 'FF1E1E32' } }
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i % 2 === 1 ? 'FFDBEAFE' : 'FFFFFFFF' } }
+            cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
+            cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
+          })
+          row.height = 18
+        })
+      }
+
+      const buf  = await wb.xlsx.writeBuffer()
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      const url  = URL.createObjectURL(blob)
+      const a    = document.createElement('a')
+      a.href = url; a.download = `SalesReport-${filter}.xlsx`
+      document.body.appendChild(a); a.click(); document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      toast.success('Excel downloaded')
+    } catch (err) {
+      console.error('[BranchSalesReport] Excel error:', err)
+      toast.error('Excel generation failed')
+    } finally {
+      setExcelLoading(false)
     }
-    const ws3 = wb.addWorksheet('KG Revenue')
-    ws3.getCell('A1').value = BRAND; ws3.getCell('A1').style = titleStyle; ws3.addRow([])
-    const h3 = ws3.addRow(['Category', 'Revenue']); h3.eachCell(c => { c.style = hStyle })
-    ws3.columns = [{ width: 20 }, { width: 18 }]; ws3.addRow(['KG Revenue', fmt(kgRevenue)])
-    if (promos.length) {
-      const ws4 = wb.addWorksheet('Promo Codes')
-      ws4.getCell('A1').value = BRAND; ws4.getCell('A1').style = titleStyle; ws4.addRow([])
-      const h4 = ws4.addRow(['Code', 'Uses', 'Discount Given']); h4.eachCell(c => { c.style = hStyle })
-      ws4.columns = [{ width: 22 }, { width: 10 }, { width: 18 }]
-      promos.forEach(r => ws4.addRow([r.code, r.uses, fmt(r.totalDiscount)]))
-    }
-    const buf  = await wb.xlsx.writeBuffer()
-    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    const url  = URL.createObjectURL(blob)
-    const a    = document.createElement('a'); a.href = url; a.download = `SalesReport-${filter}.xlsx`; a.click()
-    URL.revokeObjectURL(url)
   }
 
   const s          = report?.summary    || {}
@@ -229,16 +586,31 @@ const BranchSalesReport = () => {
             <p className="font-sans text-sm text-blue-200 mt-2">Revenue overview for your branch</p>
           </div>
           {report && (
-            <div className="flex gap-2 flex-wrap">
-              {[{ label: 'Print', action: handlePrint }, { label: 'PDF', action: handlePDF },
-                { label: 'CSV', action: handleCSV }, { label: 'Excel', action: handleExcel }].map(({ label, action }) => (
-                <button key={label} onClick={action}
-                  className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5"
-                  style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
-                  <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
-                  <span className="relative">{label}</span>
-                </button>
-              ))}
+            <div className="flex gap-2 flex-wrap print:hidden">
+              <button onClick={handlePrint}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">Print</span>
+              </button>
+              <button onClick={handlePDF} disabled={pdfLoading}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5 disabled:opacity-60"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">{pdfLoading ? 'Generating...' : 'PDF'}</span>
+              </button>
+              <button onClick={handleCSV}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">CSV</span>
+              </button>
+              <button onClick={handleExcel} disabled={excelLoading}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5 disabled:opacity-60"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">{excelLoading ? 'Generating...' : 'Excel'}</span>
+              </button>
             </div>
           )}
         </div>
@@ -247,7 +619,7 @@ const BranchSalesReport = () => {
       <div className="px-10 py-10 max-w-7xl mx-auto space-y-10">
 
         {/* Filter panel */}
-        <div>
+        <div className="print:hidden">
           <SectionLabel>Filter Period</SectionLabel>
           <Divider />
           <div className="flex flex-wrap items-end gap-4">
@@ -293,7 +665,7 @@ const BranchSalesReport = () => {
         {report && (
           <div ref={printRef} className="space-y-10">
 
-            {/* Summary cards — always blue, gap-3 for visible separation */}
+            {/* Summary cards */}
             <div>
               <SectionLabel>Summary</SectionLabel>
               <Divider />
@@ -305,7 +677,7 @@ const BranchSalesReport = () => {
               </div>
             </div>
 
-            {/* Period breakdown — blue cards, gap-3 */}
+            {/* Period breakdown */}
             <div>
               <SectionLabel>Period Breakdown</SectionLabel>
               <Divider />

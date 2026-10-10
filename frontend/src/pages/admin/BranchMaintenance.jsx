@@ -13,18 +13,27 @@ const DEFAULT_IMG = 'https://ui-avatars.com/api/?background=2563eb&color=fff&nam
 const inputCls    = 'w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white disabled:bg-neutral-50 disabled:text-neutral-400'
 const errorCls    = 'font-sans text-[10px] text-red-400 uppercase tracking-widest mt-1'
 
+// ─── Max length constants ───────────────────────────────────────────
+const MAX_BRANCH_NAME     = 50
+const MAX_ADDRESS_LINE    = 50
+const MAX_ABOUT           = 150
+const MAX_PASSWORD        = 100
+const MAX_FIRST_NAME      = 25
+const MAX_LAST_NAME       = 25
+const MAX_EMAIL           = 50
+
 // ─── Sanitizers ──────────────────────────────────────────────────────
-const sanitizeName = (v) => {
+const sanitizeName = (v, max = MAX_BRANCH_NAME) => {
   let s = String(v || '')
   s = s.replace(/[^A-Za-z0-9\s\-]/g, '')
   s = s.replace(/\s+/g, ' ')
   s = s.replace(/-+/g, '-')
   s = s.replace(/^[\s\-]+/, '')
-  s = s.replace(/[\s\-]+$/, '')
+  s = s.slice(0, max)
   return s
 }
 
-const sanitizeAddress = (v) => {
+const sanitizeAddress = (v, max = MAX_ADDRESS_LINE) => {
   let s = String(v || '')
   s = s.replace(/[^A-Za-z0-9\s,.#\-]/g, '')
   s = s.replace(/\s+/g, ' ')
@@ -32,26 +41,42 @@ const sanitizeAddress = (v) => {
   s = s.replace(/\.{2,}/g, '.')
   s = s.replace(/-{2,}/g, '-')
   s = s.replace(/^[\s,.\-#]+/, '')
+  s = s.slice(0, max)
   return s
 }
 
 const sanitizePhone = (v) =>
   String(v || '').replace(/[^0-9]/g, '').slice(0, 11)
 
-const sanitizeAbout = (v) => {
+const sanitizeAbout = (v, max = MAX_ABOUT) => {
   let s = String(v || '')
   s = s.replace(/[^A-Za-z0-9\s.,'&()!?%\-]/g, '')
   s = s.replace(/\s+/g, ' ')
   s = s.replace(/-{2,}/g, '-')
   s = s.replace(/^[\s\-.,!?%]+/, '')
+  s = s.slice(0, max)
   return s
 }
 
-const sanitizeEmail = (v) => {
+const sanitizeEmail = (v, max = MAX_EMAIL) => {
   let s = String(v || '').replace(/[^A-Za-z0-9@._+-]/g, '').toLowerCase()
   s = s.replace(/^[._+-]+/, '')
+  s = s.slice(0, max)
   return s
 }
+
+const sanitizeFirstName = (v) =>
+  String(v || '').replace(/[^A-Za-z\s]/g, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, MAX_FIRST_NAME)
+
+const sanitizeLastName = (v) =>
+  String(v || '').replace(/[^A-Za-z\s]/g, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, MAX_LAST_NAME)
+
+const sanitizePassword = (v, max = MAX_PASSWORD) =>
+  String(v || '').slice(0, max)
+
+// ─── Email validator (must have @ + proper domain like gmail.com) ───
+const EMAIL_REGEX = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
+const isValidEmail = (email) => EMAIL_REGEX.test(String(email || '').trim())
 
 // ─── Password validators ─────────────────────────────────────────────
 const pwHasUpper   = (pw) => /[A-Z]/.test(pw)
@@ -59,23 +84,26 @@ const pwHasLower   = (pw) => /[a-z]/.test(pw)
 const pwHasNumber  = (pw) => /[0-9]/.test(pw)
 const pwHasSpecial = (pw) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/.test(pw)
 const pwIsValid    = (pw) =>
-  pw.length >= 8 && pwHasUpper(pw) && pwHasLower(pw) && pwHasNumber(pw) && pwHasSpecial(pw)
+  pw.length >= 8 && pw.length <= MAX_PASSWORD && pwHasUpper(pw) && pwHasLower(pw) && pwHasNumber(pw) && pwHasSpecial(pw)
 
 // ─── Keydown factories ───────────────────────────────────────────────
-const makeNameKeyDown = (currentValue) => (e) => {
+const makeNameKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && (e.key === '-' || e.key === ' ')) e.preventDefault()
+  // block if adding char would exceed max
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
-const makeAddressKeyDown = (currentValue) => (e) => {
+const makeAddressKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s,.#\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
 const makePhoneKeyDown = (e) => {
@@ -85,49 +113,72 @@ const makePhoneKeyDown = (e) => {
   if (e.key.length === 1 && !/[0-9]/.test(e.key)) e.preventDefault()
 }
 
-const makeAboutKeyDown = (currentValue) => (e) => {
+const makeAboutKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s.,'&()!?%\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
-const makeEmailKeyDown = (currentValue) => (e) => {
+const makeEmailKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9@._+-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
+}
+
+const makeAlphaSpaceKeyDown = (currentValue, max) => (e) => {
+  const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
+  if (allowed.includes(e.key)) return
+  if (e.ctrlKey || e.metaKey) return
+  if (e.key.length === 1 && !/[A-Za-z\s]/.test(e.key)) { e.preventDefault(); return }
+  if (!currentValue && e.key === ' ') e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
 // ─── BeforeInput factories ────────
-const makeNameBeforeInput = (currentValue) => (e) => {
+const makeNameBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9\s\-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
-const makeAddressBeforeInput = (currentValue) => (e) => {
+const makeAddressBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9\s,.#\-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
-const makeAboutBeforeInput = (currentValue) => (e) => {
+const makeAboutBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9\s.,'&()!?%\-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
-const makeEmailBeforeInput = (currentValue) => (e) => {
+const makeEmailBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9@._+-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
+}
+
+const makeAlphaSpaceBeforeInput = (currentValue, max) => (e) => {
+  const data = e.data || ''
+  if (!data) return
+  if (!/^[A-Za-z\s]+$/.test(data)) { e.preventDefault(); return }
+  if (!currentValue && /^\s/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
 // ─── Paste handler factory ───────────────────────────────────────────
@@ -262,7 +313,7 @@ const BranchMaintenance = () => {
   }
 
   const editPhoneInvalid = editForm.phone?.length > 0 && !/^09\d{9}$/.test(editForm.phone)
-  const editNameInvalid  = editForm.name?.length > 0 && !/^[A-Za-z0-9\s\-]{2,}$/.test(editForm.name.trim())
+  const editNameInvalid  = editForm.name?.length > 0 && (!/^[A-Za-z0-9\s\-]{2,}$/.test(editForm.name.trim()) || editForm.name.length > MAX_BRANCH_NAME)
 
   const handleEditSave = async () => {
     const cleanName  = sanitizeName(editForm.name)
@@ -272,6 +323,8 @@ const BranchMaintenance = () => {
 
     if (!cleanName || !/^[A-Za-z0-9\s\-]{2,}$/.test(cleanName))
       return toast.error('Branch name can only contain letters, numbers, spaces, and hyphens.')
+    if (cleanName.length > MAX_BRANCH_NAME)
+      return toast.error(`Branch name cannot exceed ${MAX_BRANCH_NAME} characters.`)
     if (editPhoneInvalid)           return toast.error('Phone must be 11 digits and start with 09.')
     if (!editForm.speciality.length) return toast.error('Select at least one service.')
 
@@ -304,6 +357,8 @@ const BranchMaintenance = () => {
   const openReset = (branch) => { setResetTarget(branch); setNewPassword(''); setConfirmPass(''); setShowPass(false) }
 
   const handleResetPassword = async () => {
+    if (newPassword.length > MAX_PASSWORD)
+      return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters`)
     if (!pwIsValid(newPassword))
       return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
     if (newPassword !== confirmPass) return toast.error('Passwords do not match')
@@ -323,22 +378,27 @@ const BranchMaintenance = () => {
     setStaffEmailError('')
   }
 
-  const staffEmailInvalid = staffForm.email.length > 0 && !/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(staffForm.email)
+  const staffEmailInvalid = staffForm.email.length > 0 && !isValidEmail(staffForm.email)
   const staffPassInvalid  = staffForm.password.length > 0 && !pwIsValid(staffForm.password)
   const staffFirstNameInvalid = staffForm.firstName.length > 0 && !/^[A-Za-z\s]{2,}$/.test(staffForm.firstName.trim())
   const staffLastNameInvalid  = staffForm.lastName.length > 0 && !/^[A-Za-z\s]{2,}$/.test(staffForm.lastName.trim())
 
   const handleAddStaff = async () => {
     setStaffEmailError('')
-    const cleanFirst = sanitizeName(staffForm.firstName)
-    const cleanLast  = sanitizeName(staffForm.lastName)
+    const cleanFirst = sanitizeFirstName(staffForm.firstName).trim()
+    const cleanLast  = sanitizeLastName(staffForm.lastName).trim()
     const cleanEmail = sanitizeEmail(staffForm.email)
 
     if (!cleanFirst || !cleanLast) return toast.error('First and last name are required.')
     if (!/^[A-Za-z\s]{2,}$/.test(cleanFirst)) return toast.error('First name can only contain letters and spaces.')
     if (!/^[A-Za-z\s]{2,}$/.test(cleanLast))  return toast.error('Last name can only contain letters and spaces.')
-    if (staffEmailInvalid || !cleanEmail)     return toast.error('Enter a valid email.')
-    if (!pwIsValid(staffForm.password))       return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
+    if (cleanFirst.length > MAX_FIRST_NAME) return toast.error(`First name cannot exceed ${MAX_FIRST_NAME} characters.`)
+    if (cleanLast.length  > MAX_LAST_NAME)  return toast.error(`Last name cannot exceed ${MAX_LAST_NAME} characters.`)
+    if (!cleanEmail)                        return toast.error('Email is required.')
+    if (cleanEmail.length > MAX_EMAIL)      return toast.error(`Email cannot exceed ${MAX_EMAIL} characters.`)
+    if (!isValidEmail(cleanEmail))          return toast.error('Enter a valid email (e.g. name@gmail.com).')
+    if (staffForm.password.length > MAX_PASSWORD) return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters.`)
+    if (!pwIsValid(staffForm.password))     return toast.error('Password must be 8+ chars with uppercase, lowercase, number, and special character')
 
     setStaffLoading(true)
     try {
@@ -399,7 +459,7 @@ const BranchMaintenance = () => {
     }
   }
 
-  const passInvalid   = newPassword.length > 0 && !pwIsValid(newPassword)
+  const passInvalid   = newPassword.length > 0 && (!pwIsValid(newPassword) || newPassword.length > MAX_PASSWORD)
   const passMismatch  = confirmPass.length > 0 && confirmPass !== newPassword
   const passMatch     = confirmPass.length > 0 && confirmPass === newPassword
 
@@ -440,7 +500,6 @@ const BranchMaintenance = () => {
         {loading ? (
           <div className='bg-white border border-neutral-200 flex justify-center items-center py-20 font-sans text-sm text-neutral-400'>Loading...</div>
         ) : !mainBranch ? (
-          /* ── EMPTY STATE: No branch yet ── */
           <div className='bg-white border border-neutral-200 flex flex-col items-center justify-center py-24 px-6 text-center'>
             <div className='w-16 h-16 mb-5 flex items-center justify-center bg-blue-50 border border-blue-100'>
               <Building2 size={28} className='text-blue-400' />
@@ -458,13 +517,10 @@ const BranchMaintenance = () => {
             </button>
           </div>
         ) : (
-          /* ── SINGLE BRANCH VIEW ── */
           <div className='bg-white border border-neutral-200'>
 
-            {/* Branch hero */}
             <div className='flex flex-col md:flex-row items-stretch'>
 
-              {/* Image */}
               <div className='w-full md:w-80 flex-shrink-0 overflow-hidden bg-blue-50'>
                 <img
                   src={mainBranch.image || `${DEFAULT_IMG}${encodeURIComponent(mainBranch.name)}`}
@@ -475,10 +531,8 @@ const BranchMaintenance = () => {
                 />
               </div>
 
-              {/* Info */}
               <div className='flex-1 px-8 py-7 flex flex-col justify-between gap-6'>
 
-                {/* Title row */}
                 <div>
                   <div className='flex items-center gap-3 mb-3'>
                     <span className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans font-semibold'>
@@ -503,7 +557,6 @@ const BranchMaintenance = () => {
                   <p className='font-sans text-sm text-neutral-400'>{mainBranch.email}</p>
                 </div>
 
-                {/* Info grid */}
                 <div className='grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5'>
 
                   <div>
@@ -535,7 +588,6 @@ const BranchMaintenance = () => {
               </div>
             </div>
 
-            {/* Services list */}
             {mainBranch.speciality?.length > 0 && (
               <div className='px-8 py-6 border-t border-neutral-200 bg-blue-50/40'>
                 <p className='uppercase tracking-[0.25em] text-[10px] text-blue-500 font-sans font-semibold mb-4'>Services Offered</p>
@@ -551,7 +603,6 @@ const BranchMaintenance = () => {
               </div>
             )}
 
-            {/* About */}
             {mainBranch.about && (
               <div className='px-8 py-6 border-t border-neutral-200'>
                 <p className='uppercase tracking-[0.25em] text-[10px] text-blue-500 font-sans font-semibold mb-3'>About</p>
@@ -559,7 +610,6 @@ const BranchMaintenance = () => {
               </div>
             )}
 
-            {/* Actions bar */}
             <div className='px-8 py-5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap gap-2 justify-end'>
               <button onClick={() => openEdit(mainBranch)}
                 className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
@@ -614,16 +664,20 @@ const BranchMaintenance = () => {
 
             <div className='px-6 py-6 space-y-4'>
               <div>
-                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Branch Name</label>
+                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                  Branch Name
+                  <span className='normal-case font-normal text-neutral-300 ml-1'>({editForm.name?.length || 0}/{MAX_BRANCH_NAME})</span>
+                </label>
                 <input type='text' value={editForm.name || ''}
-                  onKeyDown={makeNameKeyDown(editForm.name)}
-                  onBeforeInput={makeNameBeforeInput(editForm.name)}
+                  maxLength={MAX_BRANCH_NAME}
+                  onKeyDown={makeNameKeyDown(editForm.name, MAX_BRANCH_NAME)}
+                  onBeforeInput={makeNameBeforeInput(editForm.name, MAX_BRANCH_NAME)}
                   onPaste={makePasteHandler(sanitizeName, v => setEditForm(p => ({ ...p, name: v })))}
                   onDrop={e => e.preventDefault()}
                   onChange={e => setEditForm(p => ({ ...p, name: sanitizeName(e.target.value) }))}
                   autoComplete='off'
                   className={inputCls + (editNameInvalid ? ' border-red-300 focus:border-red-400' : '')} />
-                {editNameInvalid && <p className={errorCls}>Letters, numbers, spaces, hyphens only</p>}
+                {editNameInvalid && <p className={errorCls}>Letters, numbers, spaces, hyphens only · max {MAX_BRANCH_NAME}</p>}
               </div>
 
               <div>
@@ -640,10 +694,14 @@ const BranchMaintenance = () => {
 
               <div className='grid grid-cols-2 gap-4'>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Address Line 1</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Address Line 1
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({editForm.address_line1?.length || 0}/{MAX_ADDRESS_LINE})</span>
+                  </label>
                   <input type='text' value={editForm.address_line1 || ''}
-                    onKeyDown={makeAddressKeyDown(editForm.address_line1)}
-                    onBeforeInput={makeAddressBeforeInput(editForm.address_line1)}
+                    maxLength={MAX_ADDRESS_LINE}
+                    onKeyDown={makeAddressKeyDown(editForm.address_line1, MAX_ADDRESS_LINE)}
+                    onBeforeInput={makeAddressBeforeInput(editForm.address_line1, MAX_ADDRESS_LINE)}
                     onPaste={makePasteHandler(sanitizeAddress, v => setEditForm(p => ({ ...p, address_line1: v })))}
                     onDrop={e => e.preventDefault()}
                     onChange={e => setEditForm(p => ({ ...p, address_line1: sanitizeAddress(e.target.value) }))}
@@ -651,10 +709,14 @@ const BranchMaintenance = () => {
                     className={inputCls} />
                 </div>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Address Line 2</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Address Line 2
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({editForm.address_line2?.length || 0}/{MAX_ADDRESS_LINE})</span>
+                  </label>
                   <input type='text' value={editForm.address_line2 || ''}
-                    onKeyDown={makeAddressKeyDown(editForm.address_line2)}
-                    onBeforeInput={makeAddressBeforeInput(editForm.address_line2)}
+                    maxLength={MAX_ADDRESS_LINE}
+                    onKeyDown={makeAddressKeyDown(editForm.address_line2, MAX_ADDRESS_LINE)}
+                    onBeforeInput={makeAddressBeforeInput(editForm.address_line2, MAX_ADDRESS_LINE)}
                     onPaste={makePasteHandler(sanitizeAddress, v => setEditForm(p => ({ ...p, address_line2: v })))}
                     onDrop={e => e.preventDefault()}
                     onChange={e => setEditForm(p => ({ ...p, address_line2: sanitizeAddress(e.target.value) }))}
@@ -664,10 +726,14 @@ const BranchMaintenance = () => {
               </div>
 
               <div>
-                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>About</label>
+                <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                  About
+                  <span className='normal-case font-normal text-neutral-300 ml-1'>({editForm.about?.length || 0}/{MAX_ABOUT})</span>
+                </label>
                 <textarea value={editForm.about || ''}
-                  onKeyDown={makeAboutKeyDown(editForm.about)}
-                  onBeforeInput={makeAboutBeforeInput(editForm.about)}
+                  maxLength={MAX_ABOUT}
+                  onKeyDown={makeAboutKeyDown(editForm.about, MAX_ABOUT)}
+                  onBeforeInput={makeAboutBeforeInput(editForm.about, MAX_ABOUT)}
                   onPaste={makePasteHandler(sanitizeAbout, v => setEditForm(p => ({ ...p, about: v })))}
                   onDrop={e => e.preventDefault()}
                   onChange={e => setEditForm(p => ({ ...p, about: sanitizeAbout(e.target.value) }))}
@@ -744,10 +810,14 @@ const BranchMaintenance = () => {
               <p className='font-sans text-sm text-neutral-500 mb-5'>Setting new password for <span className='font-sans font-bold text-neutral-700'>{resetTarget.name}</span></p>
               <div className='space-y-4'>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>New Password</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    New Password
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({newPassword.length}/{MAX_PASSWORD})</span>
+                  </label>
                   <div className='relative'>
                     <input type={showPass ? 'text' : 'password'} value={newPassword}
-                      onChange={e => setNewPassword(e.target.value)}
+                      maxLength={MAX_PASSWORD}
+                      onChange={e => setNewPassword(sanitizePassword(e.target.value))}
                       onDrop={e => e.preventDefault()}
                       autoComplete='new-password'
                       placeholder='Min. 8 chars with A-a-1-!'
@@ -756,15 +826,19 @@ const BranchMaintenance = () => {
                       {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
-                  {passInvalid && <p className={errorCls}>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>}
+                  {passInvalid && <p className={errorCls}>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>}
                   {!passInvalid && newPassword.length === 0 && (
-                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>
+                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>
                   )}
                 </div>
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Confirm Password</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Confirm Password
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({confirmPass.length}/{MAX_PASSWORD})</span>
+                  </label>
                   <input type={showPass ? 'text' : 'password'} value={confirmPass}
-                    onChange={e => setConfirmPass(e.target.value)}
+                    maxLength={MAX_PASSWORD}
+                    onChange={e => setConfirmPass(sanitizePassword(e.target.value))}
                     onDrop={e => e.preventDefault()}
                     autoComplete='new-password'
                     className={inputCls + (passMismatch ? ' border-red-300 focus:border-red-400' : passMatch ? ' border-green-300 focus:border-green-400' : '')} />
@@ -794,7 +868,7 @@ const BranchMaintenance = () => {
       {/* ── Add Staff Modal ── */}
       {staffTarget && (
         <div className='fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4'>
-          <div className='bg-white w-full max-w-sm' style={{ clipPath: 'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)' }}>
+          <div className='bg-white w-full max-w-md max-h-[90vh] overflow-y-auto' style={{ clipPath: 'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)' }}>
             <div className='px-6 py-5' style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb' }}>
               <div className='flex items-center justify-between'>
                 <div>
@@ -811,25 +885,33 @@ const BranchMaintenance = () => {
               <div className='space-y-4'>
                 <div className='grid grid-cols-2 gap-4'>
                   <div>
-                    <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>First Name</label>
+                    <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                      First Name
+                      <span className='normal-case font-normal text-neutral-300 ml-1'>({staffForm.firstName.length}/{MAX_FIRST_NAME})</span>
+                    </label>
                     <input type='text' value={staffForm.firstName}
-                      onKeyDown={makeNameKeyDown(staffForm.firstName)}
-                      onBeforeInput={makeNameBeforeInput(staffForm.firstName)}
-                      onPaste={makePasteHandler(sanitizeName, v => setStaffForm(p => ({ ...p, firstName: v })))}
+                      maxLength={MAX_FIRST_NAME}
+                      onKeyDown={makeAlphaSpaceKeyDown(staffForm.firstName, MAX_FIRST_NAME)}
+                      onBeforeInput={makeAlphaSpaceBeforeInput(staffForm.firstName, MAX_FIRST_NAME)}
+                      onPaste={makePasteHandler(sanitizeFirstName, v => setStaffForm(p => ({ ...p, firstName: v })))}
                       onDrop={e => e.preventDefault()}
-                      onChange={e => setStaffForm(p => ({ ...p, firstName: sanitizeName(e.target.value) }))}
+                      onChange={e => setStaffForm(p => ({ ...p, firstName: sanitizeFirstName(e.target.value) }))}
                       autoComplete='off'
                       className={inputCls + (staffFirstNameInvalid ? ' border-red-300 focus:border-red-400' : '')} />
                     {staffFirstNameInvalid && <p className={errorCls}>Letters and spaces only</p>}
                   </div>
                   <div>
-                    <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Last Name</label>
+                    <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                      Last Name
+                      <span className='normal-case font-normal text-neutral-300 ml-1'>({staffForm.lastName.length}/{MAX_LAST_NAME})</span>
+                    </label>
                     <input type='text' value={staffForm.lastName}
-                      onKeyDown={makeNameKeyDown(staffForm.lastName)}
-                      onBeforeInput={makeNameBeforeInput(staffForm.lastName)}
-                      onPaste={makePasteHandler(sanitizeName, v => setStaffForm(p => ({ ...p, lastName: v })))}
+                      maxLength={MAX_LAST_NAME}
+                      onKeyDown={makeAlphaSpaceKeyDown(staffForm.lastName, MAX_LAST_NAME)}
+                      onBeforeInput={makeAlphaSpaceBeforeInput(staffForm.lastName, MAX_LAST_NAME)}
+                      onPaste={makePasteHandler(sanitizeLastName, v => setStaffForm(p => ({ ...p, lastName: v })))}
                       onDrop={e => e.preventDefault()}
-                      onChange={e => setStaffForm(p => ({ ...p, lastName: sanitizeName(e.target.value) }))}
+                      onChange={e => setStaffForm(p => ({ ...p, lastName: sanitizeLastName(e.target.value) }))}
                       autoComplete='off'
                       className={inputCls + (staffLastNameInvalid ? ' border-red-300 focus:border-red-400' : '')} />
                     {staffLastNameInvalid && <p className={errorCls}>Letters and spaces only</p>}
@@ -837,25 +919,34 @@ const BranchMaintenance = () => {
                 </div>
 
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Email</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Email
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({staffForm.email.length}/{MAX_EMAIL})</span>
+                  </label>
                   <input type='text' inputMode='email' value={staffForm.email}
-                    onKeyDown={makeEmailKeyDown(staffForm.email)}
-                    onBeforeInput={makeEmailBeforeInput(staffForm.email)}
+                    maxLength={MAX_EMAIL}
+                    onKeyDown={makeEmailKeyDown(staffForm.email, MAX_EMAIL)}
+                    onBeforeInput={makeEmailBeforeInput(staffForm.email, MAX_EMAIL)}
                     onPaste={makePasteHandler(sanitizeEmail, v => setStaffForm(p => ({ ...p, email: v })))}
                     onDrop={e => e.preventDefault()}
                     onChange={e => { setStaffForm(p => ({ ...p, email: sanitizeEmail(e.target.value) })); setStaffEmailError('') }}
                     autoComplete='off'
                     name='staff-email-input'
+                    placeholder='e.g. name@gmail.com'
                     className={inputCls + ((staffEmailInvalid || staffEmailError) ? ' border-red-300 focus:border-red-400' : '')} />
-                  {staffEmailInvalid && <p className={errorCls}>Enter a valid email</p>}
+                  {staffEmailInvalid && <p className={errorCls}>Enter a valid email (e.g. name@gmail.com)</p>}
                   {staffEmailError && <p className={errorCls}>{staffEmailError}</p>}
                 </div>
 
                 <div>
-                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>Password</label>
+                  <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
+                    Password
+                    <span className='normal-case font-normal text-neutral-300 ml-1'>({staffForm.password.length}/{MAX_PASSWORD})</span>
+                  </label>
                   <div className='relative'>
                     <input type={showStaffPass ? 'text' : 'password'} value={staffForm.password}
-                      onChange={e => setStaffForm(p => ({ ...p, password: e.target.value }))}
+                      maxLength={MAX_PASSWORD}
+                      onChange={e => setStaffForm(p => ({ ...p, password: sanitizePassword(e.target.value) }))}
                       onDrop={e => e.preventDefault()}
                       autoComplete='new-password'
                       placeholder='Min. 8 chars with A-a-1-!'
@@ -864,9 +955,9 @@ const BranchMaintenance = () => {
                       {showStaffPass ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
-                  {staffPassInvalid && <p className={errorCls}>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>}
+                  {staffPassInvalid && <p className={errorCls}>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>}
                   {!staffPassInvalid && staffForm.password.length === 0 && (
-                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special</p>
+                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>8+ chars · 1 uppercase · 1 lowercase · 1 number · 1 special · max {MAX_PASSWORD}</p>
                   )}
                 </div>
 

@@ -14,8 +14,10 @@ const validatePhone = (phone) => {
   return digits.length >= 10 && digits.length <= 11 && digits.startsWith('09')
 }
 
+const MAX_NAME_LENGTH = 50
 const validateName = (name) => {
-  return /^[A-Za-z\s]{2,}$/.test(name.trim())
+  const trimmed = name.trim()
+  return /^[A-Za-z\s]{2,}$/.test(trimmed) && trimmed.length <= MAX_NAME_LENGTH
 }
 
 const MAX_WEIGHT_KG = 70
@@ -151,6 +153,9 @@ const AddressPicker = ({ value, onSelect }) => {
         acEl.style.width = '100%'
         boxRef.current.appendChild(acEl)
 
+ 
+ 
+
         const handleSelect = async (e) => {
           try {
             const place = e.placePrediction ? e.placePrediction.toPlace() : e.place
@@ -186,6 +191,7 @@ const AddressPicker = ({ value, onSelect }) => {
     init()
     return () => {
       cancelled = true
+
       if (acEl && acEl.parentNode) acEl.parentNode.removeChild(acEl)
     }
   }, [])
@@ -291,7 +297,9 @@ const AdminWalkIn = () => {
 
   useEffect(() => {
     if (guestName && guestName.trim().length > 0) {
-      if (!validateName(guestName)) {
+      if (guestName.trim().length > MAX_NAME_LENGTH) {
+        setNameError(`Name cannot exceed ${MAX_NAME_LENGTH} characters`)
+      } else if (!validateName(guestName)) {
         setNameError('Name should only contain letters and spaces')
       } else {
         setNameError('')
@@ -478,6 +486,7 @@ const AdminWalkIn = () => {
     phone.trim().length >= 7 &&
     !phoneError &&
     guestName.trim().length >= 2 &&
+    guestName.trim().length <= MAX_NAME_LENGTH &&
     !nameError &&
     baskets.length > 0 &&
     baskets.every(b => b.serviceId && Number(b.actualKg) >= 1) &&
@@ -677,6 +686,7 @@ const AdminWalkIn = () => {
             <input
               type="text"
               value={guestName}
+              maxLength={MAX_NAME_LENGTH}
               onBeforeInput={e => {
                 const data = e.data || ''
                 if (data && !/^[A-Za-z\s]*$/.test(data)) {
@@ -692,14 +702,14 @@ const AdminWalkIn = () => {
                 }
               }}
               onChange={e => {
-                const value = e.target.value.replace(/[^A-Za-z\s]/g, '')
+                const value = e.target.value.replace(/[^A-Za-z\s]/g, '').slice(0, MAX_NAME_LENGTH)
                 setGuestName(value)
               }}
               onPaste={e => {
                 e.preventDefault()
                 const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
                 const clean = pasted.replace(/[^A-Za-z\s]/g, '')
-                setGuestName(prev => prev + clean)
+                setGuestName(prev => (prev + clean).slice(0, MAX_NAME_LENGTH))
               }}
               onDrop={e => e.preventDefault()}
               disabled={locked || lookupState === 'found'}
@@ -710,6 +720,9 @@ const AdminWalkIn = () => {
             {nameError && <p className="font-sans text-xs text-red-500 mt-1.5">{nameError}</p>}
             {!nameError && guestName && guestName.trim().length > 0 && guestName.trim().length < 2 && (
               <p className="font-sans text-xs text-amber-500 mt-1.5">Name must be at least 2 characters</p>
+            )}
+            {!nameError && guestName.trim().length === MAX_NAME_LENGTH && (
+              <p className="font-sans text-xs text-amber-500 mt-1.5">Maximum {MAX_NAME_LENGTH} characters reached</p>
             )}
           </div>
         </div>

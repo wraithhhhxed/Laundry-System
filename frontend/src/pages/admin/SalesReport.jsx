@@ -50,6 +50,15 @@ const HighlightCard = ({ icon, badge, badgeColor, title, value, sub, accent }) =
 
 const FILTER_OPTIONS = ['today', 'week', 'month', 'custom']
 
+// ─── PERIOD LABEL HELPER (shared by print/pdf/excel) ─────────────────────────
+const buildPeriodLabel = (summaryRow) => {
+  const id = summaryRow?.id ?? {}
+  if (id.h != null) return `${id.y}-${String(id.m).padStart(2, '0')}-${String(id.d).padStart(2, '0')} ${String(id.h).padStart(2, '0')}:00`
+  if (id.d != null) return `${id.y}-${String(id.m).padStart(2, '0')}-${String(id.d).padStart(2, '0')}`
+  if (id.y != null && id.m != null) return `${id.y}-${String(id.m).padStart(2, '0')}`
+  return '—'
+}
+
 const SalesReport = () => {
   const { backendUrl, aToken, role } = useContext(AdminContext)
   const isAdmin = role === 'admin'
@@ -61,6 +70,7 @@ const SalesReport = () => {
   const [report,      setReport]      = useState(null)
   const [loading,     setLoading]     = useState(false)
   const [pdfLoading,  setPdfLoading]  = useState(false)
+  const [excelLoading, setExcelLoading] = useState(false)
   const reportRef = useRef()
 
   const fetchReport = useCallback(async () => {
@@ -72,7 +82,7 @@ const SalesReport = () => {
       const { data } = await axios.get(`${backendUrl}/api/sales/report`, {
         params, headers: { token: aToken },
       })
-            if (data.success) setReport({ ...data.data, perBranch: [] })
+      if (data.success) setReport({ ...data.data, perBranch: [] })
       else toast.error(data.message)
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to fetch report')
@@ -97,29 +107,19 @@ const SalesReport = () => {
   const highlights = useMemo(() => {
     if (!report) return null
 
-    // Best & Worst Branch
     const branches = report.perBranch || []
     const bestBranch  = branches.length ? [...branches].sort((a, b) => (b.finalAmount || 0) - (a.finalAmount || 0))[0] : null
     const worstBranch = branches.length > 1 ? [...branches].sort((a, b) => (a.finalAmount || 0) - (b.finalAmount || 0))[0] : null
 
-    // Best Performing Service
     const services   = report.perService || []
     const bestService = services.length ? [...services].sort((a, b) => (b.revenue || 0) - (a.revenue || 0))[0] : null
 
-    // Best Promo Code (most used)
     const promos    = report.promos || []
     const bestPromo = promos.length ? [...promos].sort((a, b) => (b.timesUsed || 0) - (a.timesUsed || 0))[0] : null
 
-    // Best Period/Day
     const summary    = report.summary || []
     const bestPeriod = summary.length ? [...summary].sort((a, b) => (b.finalAmount || 0) - (a.finalAmount || 0))[0] : null
-    const bestPeriodLabel = bestPeriod && bestPeriod.id ? (() => {
-      const id = bestPeriod.id
-      if (id.h != null) return `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')} ${String(id.h).padStart(2,'0')}:00`
-      if (id.d != null) return `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')}`
-      if (id.y != null && id.m != null) return `${id.y}-${String(id.m).padStart(2,'0')}`
-      return '—'
-    })() : null
+    const bestPeriodLabel = bestPeriod ? buildPeriodLabel(bestPeriod) : null
 
     return { bestBranch, worstBranch, bestService, bestPromo, bestPeriod, bestPeriodLabel }
   }, [report])
@@ -131,6 +131,7 @@ const SalesReport = () => {
     return `${from} → ${to}`
   }
 
+  // ─── PDF EXPORT ──────────────────────────────────────────────────────────
   const handleDownloadPDF = async () => {
     if (!report) return
     setPdfLoading(true)
@@ -196,7 +197,6 @@ const SalesReport = () => {
         y += 44
       }
 
-      // Highlights in PDF
       if (highlights) {
         sectionHeader('Highlights')
         const hlRows = []
@@ -231,95 +231,344 @@ const SalesReport = () => {
       if (report.summary?.length) {
         sectionHeader('Period Summary')
         drawTable(['Period', 'Orders', 'Gross', 'Discount', 'VAT', 'Final'],
-          report.summary.map(r => {
-            const id = r.id
-            const lbl = id.h != null
-              ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')} ${String(id.h).padStart(2,'0')}:00`
-              : id.d != null ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')}`
-              : `${id.y}-${String(id.m).padStart(2,'0')}`
-            return [lbl, r.count, peso(r.grossTotal), peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount)]
-          }))
+          report.summary.map(r => [
+            buildPeriodLabel(r),
+            r.count, peso(r.grossTotal), peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount),
+          ]))
       }
-      const blob = doc.output('blob'); window.open(URL.createObjectURL(blob), '_blank')
-    } catch (e) { console.error(e); toast.error('PDF generation failed') }
-    finally { setPdfLoading(false) }
+
+      // Download instead of opening in new tab
+      const filename = `selfie-wash-sales-${Date.now()}.pdf`
+      doc.save(filename)
+      toast.success('PDF downloaded')
+    } catch (e) {
+      console.error('[SalesReport] PDF error:', e)
+      toast.error('PDF generation failed')
+    } finally {
+      setPdfLoading(false)
+    }
   }
 
+  // ─── CSV EXPORT ──────────────────────────────────────────────────────────
   const handleExportCSV = () => {
     if (!report) return
-    const lines = []
-    const addSection = (title, headers, rows) => {
-      lines.push(title); lines.push(headers.join(','))
-      rows.forEach(r => lines.push(r.map(v => (typeof v === 'string' && v.includes(',') ? `"${v}"` : v ?? '')).join(',')))
-      lines.push('')
+    try {
+      const lines = []
+      const addSection = (title, headers, rows) => {
+        lines.push(title); lines.push(headers.join(','))
+        rows.forEach(r => lines.push(r.map(v => (typeof v === 'string' && v.includes(',') ? `"${v}"` : v ?? '')).join(',')))
+        lines.push('')
+      }
+      if (totals) addSection('SUMMARY', ['gross','after_discount','vat','final','total_discount','appointments'], [[totals.gross, totals.discounted, totals.vat, totals.final, totals.discount, totals.count]])
+      if (highlights?.bestBranch)  addSection('HIGHLIGHTS - BEST BRANCH',  ['name','final_amount'], [[highlights.bestBranch.branchData?.name || highlights.bestBranch.id, highlights.bestBranch.finalAmount]])
+      if (highlights?.bestService) addSection('HIGHLIGHTS - TOP SERVICE',   ['name','revenue'],      [[highlights.bestService.name, highlights.bestService.revenue]])
+      if (highlights?.bestPromo)   addSection('HIGHLIGHTS - TOP PROMO',     ['code','times_used'],   [[highlights.bestPromo.id, highlights.bestPromo.timesUsed]])
+      if (report.perBranch?.length) addSection('PER BRANCH', ['branch','appointments','gross','vat','final'], report.perBranch.map(r => [r.branchData?.name || r.id, r.count, r.grossTotal, r.vatAmount, r.finalAmount]))
+      if (report.perService?.length) addSection('PER SERVICE', ['service','times_booked','unit_price','revenue'], report.perService.map(r => [r.name, r.count, r.price, r.revenue]))
+      if (report.kgRevenue) addSection('KG REVENUE', ['total_kg_revenue','total_kg','avg_kg_charge'], [[report.kgRevenue.totalKgRevenue, report.kgRevenue.totalKg, report.kgRevenue.avgKgPrice]])
+      if (report.promos?.length) addSection('PROMO CODES', ['code','type','value','times_used','total_discount','total_final'], report.promos.map(r => [r.id, r.discountType, r.discountValue, r.timesUsed, r.totalDiscount, r.totalFinal]))
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.csv`
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(a.href)
+      toast.success('CSV downloaded')
+    } catch (e) {
+      console.error('[SalesReport] CSV error:', e)
+      toast.error('CSV generation failed')
     }
-    if (totals) addSection('SUMMARY', ['gross','after_discount','vat','final','total_discount','appointments'], [[totals.gross, totals.discounted, totals.vat, totals.final, totals.discount, totals.count]])
-    if (highlights?.bestBranch)  addSection('HIGHLIGHTS - BEST BRANCH',  ['name','final_amount'], [[highlights.bestBranch.branchData?.name || highlights.bestBranch.id, highlights.bestBranch.finalAmount]])
-    if (highlights?.bestService) addSection('HIGHLIGHTS - TOP SERVICE',   ['name','revenue'],      [[highlights.bestService.name, highlights.bestService.revenue]])
-    if (highlights?.bestPromo)   addSection('HIGHLIGHTS - TOP PROMO',     ['code','times_used'],   [[highlights.bestPromo.id, highlights.bestPromo.timesUsed]])
-    if (report.perBranch?.length) addSection('PER BRANCH', ['branch','appointments','gross','vat','final'], report.perBranch.map(r => [r.branchData?.name || r.id, r.count, r.grossTotal, r.vatAmount, r.finalAmount]))
-    if (report.perService?.length) addSection('PER SERVICE', ['service','times_booked','unit_price','revenue'], report.perService.map(r => [r.name, r.count, r.price, r.revenue]))
-    if (report.kgRevenue) addSection('KG REVENUE', ['total_kg_revenue','total_kg','avg_kg_charge'], [[report.kgRevenue.totalKgRevenue, report.kgRevenue.totalKg, report.kgRevenue.avgKgPrice]])
-    if (report.promos?.length) addSection('PROMO CODES', ['code','type','value','times_used','total_discount','total_final'], report.promos.map(r => [r.id, r.discountType, r.discountValue, r.timesUsed, r.totalDiscount, r.totalFinal]))
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.csv`; a.click(); URL.revokeObjectURL(a.href)
   }
 
+  // ─── EXCEL EXPORT ────────────────────────────────────────────────────────
   const handleExportExcel = async () => {
     if (!report) return
-    const BLUE = 'FF2563EB'; const BLIGHT = 'FFDBEAFE'; const WHITE = 'FFFFFFFF'; const DARK = 'FF1E1E32'; const GRAY = 'FF787890'
-    const wb = new ExcelJS.Workbook(); wb.creator = 'Selfie Wash Laundry'; wb.created = new Date()
-    const label = periodLabel()
-    const addSheet = (name, headers, rows) => {
-      const ws = wb.addWorksheet(name)
-      ws.mergeCells('A1', String.fromCharCode(64 + headers.length) + '1')
-      const tc = ws.getCell('A1'); tc.value = 'Selfie Wash Laundry — Sales Report'
-      tc.font = { name: 'Calibri', size: 14, bold: true, color: { argb: WHITE } }
-      tc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }
-      tc.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 28
-      ws.mergeCells('A2', String.fromCharCode(64 + headers.length) + '2')
-      const sc = ws.getCell('A2'); sc.value = label + '  •  Generated: ' + new Date().toLocaleString('en-PH')
-      sc.font = { name: 'Calibri', size: 9, italic: true, color: { argb: GRAY } }
-      sc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLIGHT } }
-      sc.alignment = { horizontal: 'center' }; ws.getRow(2).height = 16
-      ws.addRow([])
-      const headerRow = ws.addRow(headers)
-      headerRow.eachCell(cell => {
-        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: WHITE } }
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }
-        cell.alignment = { horizontal: 'center', vertical: 'middle' }
-        cell.border = { top: { style: 'thin', color: { argb: WHITE } }, bottom: { style: 'thin', color: { argb: WHITE } }, left: { style: 'thin', color: { argb: WHITE } }, right: { style: 'thin', color: { argb: WHITE } } }
-      }); headerRow.height = 20
-      rows.forEach((row, i) => {
-        const dr = ws.addRow(row); const isAlt = i % 2 === 1
-        dr.eachCell({ includeEmpty: true }, cell => {
-          cell.font = { name: 'Calibri', size: 10, color: { argb: DARK } }
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAlt ? BLIGHT : WHITE } }
-          cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
-          cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } }, right: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
-        }); dr.height = 18
-      })
-      ws.columns.forEach(col => { let max = 12; col.eachCell({ includeEmpty: false }, cell => { const len = String(cell.value ?? '').length; if (len > max) max = len }); col.width = Math.min(max + 4, 40) })
+    setExcelLoading(true)
+    try {
+      const BLUE = 'FF2563EB'; const BLIGHT = 'FFDBEAFE'; const WHITE = 'FFFFFFFF'; const DARK = 'FF1E1E32'; const GRAY = 'FF787890'
+      const wb = new ExcelJS.Workbook(); wb.creator = 'Selfie Wash Laundry'; wb.created = new Date()
+      const label = periodLabel()
+      const addSheet = (name, headers, rows) => {
+        const ws = wb.addWorksheet(name)
+        ws.mergeCells('A1', String.fromCharCode(64 + headers.length) + '1')
+        const tc = ws.getCell('A1'); tc.value = 'Selfie Wash Laundry — Sales Report'
+        tc.font = { name: 'Calibri', size: 14, bold: true, color: { argb: WHITE } }
+        tc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }
+        tc.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 28
+        ws.mergeCells('A2', String.fromCharCode(64 + headers.length) + '2')
+        const sc = ws.getCell('A2'); sc.value = label + '  •  Generated: ' + new Date().toLocaleString('en-PH')
+        sc.font = { name: 'Calibri', size: 9, italic: true, color: { argb: GRAY } }
+        sc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLIGHT } }
+        sc.alignment = { horizontal: 'center' }; ws.getRow(2).height = 16
+        ws.addRow([])
+        const headerRow = ws.addRow(headers)
+        headerRow.eachCell(cell => {
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: WHITE } }
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }
+          cell.alignment = { horizontal: 'center', vertical: 'middle' }
+          cell.border = { top: { style: 'thin', color: { argb: WHITE } }, bottom: { style: 'thin', color: { argb: WHITE } }, left: { style: 'thin', color: { argb: WHITE } }, right: { style: 'thin', color: { argb: WHITE } } }
+        }); headerRow.height = 20
+        rows.forEach((row, i) => {
+          const dr = ws.addRow(row); const isAlt = i % 2 === 1
+          dr.eachCell({ includeEmpty: true }, cell => {
+            cell.font = { name: 'Calibri', size: 10, color: { argb: DARK } }
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isAlt ? BLIGHT : WHITE } }
+            cell.alignment = { horizontal: typeof cell.value === 'number' ? 'right' : 'left', vertical: 'middle' }
+            cell.border = { bottom: { style: 'hair', color: { argb: 'FFD0D0E8' } }, right: { style: 'hair', color: { argb: 'FFD0D0E8' } } }
+          }); dr.height = 18
+        })
+        ws.columns.forEach(col => { let max = 12; col.eachCell({ includeEmpty: false }, cell => { const len = String(cell.value ?? '').length; if (len > max) max = len }); col.width = Math.min(max + 4, 40) })
+      }
+      if (totals) addSheet('Summary', ['Metric','Value'], [['Gross Sales',peso(totals.gross)],['After Discount',peso(totals.discounted)],['VAT Collected',peso(totals.vat)],['Net Revenue',peso(totals.final)],['Total Discount',peso(totals.discount)],['Appointments',totals.count]])
+      if (highlights) addSheet('Highlights', ['Category','Name','Value'], [
+        ...(highlights.bestBranch  ? [['Best Branch',    highlights.bestBranch.branchData?.name  || highlights.bestBranch.id,  peso(highlights.bestBranch.finalAmount)]]  : []),
+        ...(highlights.worstBranch ? [['Needs Attention', highlights.worstBranch.branchData?.name || highlights.worstBranch.id, peso(highlights.worstBranch.finalAmount)]] : []),
+        ...(highlights.bestService ? [['Top Service',    highlights.bestService.name,                                            peso(highlights.bestService.revenue)]]     : []),
+        ...(highlights.bestPromo   ? [['Top Promo Code', highlights.bestPromo.id,                                               highlights.bestPromo.timesUsed + ' uses']] : []),
+        ...(highlights.bestPeriod  ? [['Best Period',    highlights.bestPeriodLabel,                                             peso(highlights.bestPeriod.finalAmount)]]  : []),
+      ])
+      if (report.perBranch?.length) addSheet('Per Branch', ['Branch','Appointments','Gross','VAT','Final'], report.perBranch.map(r => [r.branchData?.name || r.id, r.count, peso(r.grossTotal), peso(r.vatAmount), peso(r.finalAmount)]))
+      if (report.perService?.length) addSheet('Per Service', ['Service','Times Booked','Unit Price','Revenue'], report.perService.map(r => [r.name, r.count, peso(r.price), peso(r.revenue)]))
+      if (report.kgRevenue) addSheet('KG Revenue', ['Total KG Revenue','Total KG','Avg KG Charge'], [[peso(report.kgRevenue.totalKgRevenue), report.kgRevenue.totalKg + ' kg', peso(report.kgRevenue.avgKgPrice)]])
+      if (report.promos?.length) addSheet('Promo Codes', ['Code','Type','Value','Times Used','Total Discount','Total Final'], report.promos.map(r => [r.id, r.discountType, r.discountType === 'percent' ? r.discountValue + '%' : peso(r.discountValue), r.timesUsed, peso(r.totalDiscount), peso(r.totalFinal)]))
+      if (report.summary?.length) addSheet('Period Summary', ['Period','Orders','Gross','Discount','VAT','Final'], report.summary.map(r => [buildPeriodLabel(r), r.count, peso(r.grossTotal), peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount)]))
+      const buffer = await wb.xlsx.writeBuffer()
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.xlsx`
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(a.href)
+      toast.success('Excel downloaded')
+    } catch (e) {
+      console.error('[SalesReport] Excel error:', e)
+      toast.error('Excel generation failed')
+    } finally {
+      setExcelLoading(false)
     }
-    if (totals) addSheet('Summary', ['Metric','Value'], [['Gross Sales',peso(totals.gross)],['After Discount',peso(totals.discounted)],['VAT Collected',peso(totals.vat)],['Net Revenue',peso(totals.final)],['Total Discount',peso(totals.discount)],['Appointments',totals.count]])
-    if (highlights) addSheet('Highlights', ['Category','Name','Value'], [
-      ...(highlights.bestBranch  ? [['Best Branch',    highlights.bestBranch.branchData?.name  || highlights.bestBranch.id,  peso(highlights.bestBranch.finalAmount)]]  : []),
-      ...(highlights.worstBranch ? [['Needs Attention', highlights.worstBranch.branchData?.name || highlights.worstBranch.id, peso(highlights.worstBranch.finalAmount)]] : []),
-      ...(highlights.bestService ? [['Top Service',    highlights.bestService.name,                                            peso(highlights.bestService.revenue)]]     : []),
-      ...(highlights.bestPromo   ? [['Top Promo Code', highlights.bestPromo.id,                                               highlights.bestPromo.timesUsed + ' uses']] : []),
-      ...(highlights.bestPeriod  ? [['Best Period',    highlights.bestPeriodLabel,                                             peso(highlights.bestPeriod.finalAmount)]]  : []),
-    ])
-    if (report.perBranch?.length) addSheet('Per Branch', ['Branch','Appointments','Gross','VAT','Final'], report.perBranch.map(r => [r.branchData?.name || r.id, r.count, peso(r.grossTotal), peso(r.vatAmount), peso(r.finalAmount)]))
-    if (report.perService?.length) addSheet('Per Service', ['Service','Times Booked','Unit Price','Revenue'], report.perService.map(r => [r.name, r.count, peso(r.price), peso(r.revenue)]))
-    if (report.kgRevenue) addSheet('KG Revenue', ['Total KG Revenue','Total KG','Avg KG Charge'], [[peso(report.kgRevenue.totalKgRevenue), report.kgRevenue.totalKg + ' kg', peso(report.kgRevenue.avgKgPrice)]])
-    if (report.promos?.length) addSheet('Promo Codes', ['Code','Type','Value','Times Used','Total Discount','Total Final'], report.promos.map(r => [r.id, r.discountType, r.discountType === 'percent' ? r.discountValue + '%' : peso(r.discountValue), r.timesUsed, peso(r.totalDiscount), peso(r.totalFinal)]))
-    if (report.summary?.length) addSheet('Period Summary', ['Period','Orders','Gross','Discount','VAT','Final'], report.summary.map(r => {
-      const id = r.id; const lbl = id.h != null ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')} ${String(id.h).padStart(2,'0')}:00` : id.d != null ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')}` : `${id.y}-${String(id.m).padStart(2,'0')}`
-      return [lbl, r.count, peso(r.grossTotal), peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount)]
-    }))
-    const buffer = await wb.xlsx.writeBuffer()
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.xlsx`; a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  // ─── PRINT (opens dedicated print window with only the report) ─────────────
+  const handlePrint = () => {
+    if (!report) return
+    try {
+      const printWindow = window.open('', '_blank', 'width=900,height=750')
+      if (!printWindow) {
+        toast.error('Please allow pop-ups to print the report')
+        return
+      }
+
+      const label = periodLabel()
+      const genDate = new Date().toLocaleString('en-PH')
+
+      // Build HTML tables
+      const summaryRows = totals ? [
+        ['Gross Sales',     peso(totals.gross)],
+        ['After Discount',  peso(totals.discounted)],
+        ['VAT Collected',   peso(totals.vat)],
+        ['Net Revenue',     peso(totals.final)],
+        ['Total Discount',  peso(totals.discount)],
+        ['Appointments',    String(totals.count)],
+      ] : []
+
+      const highlightRows = highlights ? [
+        highlights.bestBranch  ? ['Best Branch',      highlights.bestBranch.branchData?.name  || highlights.bestBranch.id,  peso(highlights.bestBranch.finalAmount)]  : null,
+        highlights.worstBranch ? ['Needs Attention',  highlights.worstBranch.branchData?.name || highlights.worstBranch.id, peso(highlights.worstBranch.finalAmount)] : null,
+        highlights.bestService ? ['Top Service',      highlights.bestService.name,                                           peso(highlights.bestService.revenue)]     : null,
+        highlights.bestPromo   ? ['Top Promo',        highlights.bestPromo.id,                                              `${highlights.bestPromo.timesUsed} uses`] : null,
+        highlights.bestPeriod  ? ['Best Period',      highlights.bestPeriodLabel,                                            peso(highlights.bestPeriod.finalAmount)]  : null,
+      ].filter(Boolean) : []
+
+      const perBranchRows = (report.perBranch || []).map(r => [
+        r.branchData?.name || r.id, r.count,
+        peso(r.grossTotal), peso(r.vatAmount), peso(r.finalAmount),
+      ])
+
+      const perServiceRows = (report.perService || []).map(r => [
+        r.name, r.count, peso(r.price), peso(r.revenue),
+      ])
+
+      const kgRows = report.kgRevenue ? [[
+        peso(report.kgRevenue.totalKgRevenue),
+        report.kgRevenue.totalKg + ' kg',
+        peso(report.kgRevenue.avgKgPrice),
+      ]] : []
+
+      const promoRows = (report.promos || []).map(r => [
+        r.id, r.discountType,
+        r.discountType === 'percent' ? r.discountValue + '%' : peso(r.discountValue),
+        r.timesUsed, peso(r.totalDiscount), peso(r.totalFinal),
+      ])
+
+      const summaryPeriodRows = (report.summary || []).map(r => [
+        buildPeriodLabel(r), r.count, peso(r.grossTotal),
+        peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount),
+      ])
+
+      const table = (headers, rows, alignRightFrom = 1) => `
+        <table>
+          <thead>
+            <tr>${headers.map((h, i) => `<th class="${i >= alignRightFrom ? 'right' : ''}">${h}</th>`).join('')}</tr>
+          </thead>
+          <tbody>
+            ${rows.length === 0
+              ? `<tr><td colspan="${headers.length}" style="text-align:center;color:#999;padding:12px;">No data</td></tr>`
+              : rows.map(r => `<tr>${r.map((c, i) => `<td class="${i >= alignRightFrom ? 'right' : ''}">${c ?? ''}</td>`).join('')}</tr>`).join('')
+            }
+          </tbody>
+        </table>`
+
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Selfie Wash — Sales Report</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      font-family: Helvetica, Arial, sans-serif;
+      color: #1e1e32;
+      font-size: 11px;
+      background: #fff;
+    }
+    @page { size: A4; margin: 14mm; }
+    body { padding: 0; }
+
+    h1 {
+      font-size: 22px;
+      color: #2563eb;
+      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+    }
+    .sub { color: #787890; font-size: 10px; margin-bottom: 20px; }
+    h2 {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      color: #2563eb;
+      margin: 22px 0 8px;
+      font-weight: bold;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #dbeafe;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card {
+      border: 1px solid #dbeafe;
+      padding: 10px 12px;
+      background: #f0f7ff;
+    }
+    .card .label {
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #2563eb;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+    .card .value { font-size: 14px; font-weight: bold; color: #1e1e32; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 4px;
+    }
+    th {
+      background: #2563eb;
+      color: #fff;
+      padding: 7px 8px;
+      text-align: left;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    th.right { text-align: right; }
+    td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 7px 8px;
+      font-size: 10px;
+      color: #1e1e32;
+    }
+    td.right { text-align: right; }
+    tbody tr:nth-child(even) td { background: #f8f9ff; }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .footer {
+      margin-top: 30px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+      font-size: 9px;
+      color: #999;
+      text-align: center;
+    }
+    @media print {
+      h2 { page-break-after: avoid; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <h1>SELFIE WASH — Sales Report</h1>
+  <p class="sub">Period: ${label} · Generated: ${genDate}</p>
+
+  ${summaryRows.length ? `
+    <h2>Summary</h2>
+    <div class="grid">
+      ${summaryRows.map(([l, v]) => `
+        <div class="card">
+          <div class="label">${l}</div>
+          <div class="value">${v}</div>
+        </div>`).join('')}
+    </div>` : ''}
+
+  ${highlightRows.length ? `
+    <h2>Highlights</h2>
+    ${table(['Category', 'Name', 'Value'], highlightRows, 2)}` : ''}
+
+  ${perBranchRows.length ? `
+    <h2>Per Branch Breakdown</h2>
+    ${table(['Branch', 'Appointments', 'Gross', 'VAT', 'Final'], perBranchRows, 1)}` : ''}
+
+  ${perServiceRows.length ? `
+    <h2>Per Service Breakdown</h2>
+    ${table(['Service', 'Times Booked', 'Unit Price', 'Revenue'], perServiceRows, 1)}` : ''}
+
+  ${kgRows.length ? `
+    <h2>KG Rate Revenue</h2>
+    ${table(['Total KG Revenue', 'Total KG Processed', 'Avg KG Charge / Appointment'], kgRows, 0)}` : ''}
+
+  ${promoRows.length ? `
+    <h2>Promo Code Usage</h2>
+    ${table(['Code', 'Type', 'Value', 'Times Used', 'Total Discount', 'Total Final'], promoRows, 3)}` : ''}
+
+  ${summaryPeriodRows.length ? `
+    <h2>Period Summary</h2>
+    ${table(['Period', 'Orders', 'Gross', 'Discount', 'VAT', 'Final'], summaryPeriodRows, 1)}` : ''}
+
+  <div class="footer">
+    Selfie Wash Laundry · Confidential · This is a system-generated report.
+  </div>
+
+  <script>
+    window.onload = function () {
+      setTimeout(function () {
+        try {
+          window.focus();
+          window.print();
+          setTimeout(function () { window.close(); }, 800);
+        } catch (e) { console.log('Print cancelled'); }
+      }, 300);
+    };
+  <\/script>
+</body>
+</html>`
+
+      printWindow.document.open()
+      printWindow.document.write(html)
+      printWindow.document.close()
+    } catch (err) {
+      console.error('[SalesReport] Print error:', err)
+      toast.error('Print failed')
+    }
   }
 
   const inputClass = "px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white"
@@ -331,7 +580,7 @@ const SalesReport = () => {
       <div className="px-10 pt-10 pb-12"
         style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb' }}>
         <p className="uppercase tracking-[0.35em] text-[10px] text-blue-200 font-sans mb-3 font-semibold">Reports</p>
-                <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-white font-sans font-black"
               style={{ letterSpacing: '-0.03em', fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', lineHeight: 1 }}>
@@ -341,19 +590,30 @@ const SalesReport = () => {
           </div>
           {report && (
             <div className="flex gap-2 flex-wrap print:hidden">
-              {[
-                { label: 'Print',  action: () => window.print() },
-                { label: 'PDF',    action: handleDownloadPDF, disabled: pdfLoading, altLabel: 'Generating...' },
-                { label: 'CSV',    action: handleExportCSV },
-                { label: 'Excel',  action: handleExportExcel },
-              ].map(({ label, action, disabled, altLabel }) => (
-                <button key={label} onClick={action} disabled={disabled}
-                  className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5 disabled:opacity-60"
-                  style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
-                  <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
-                  <span className="relative">{disabled ? altLabel : label}</span>
-                </button>
-              ))}
+              <button onClick={handlePrint}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">Print</span>
+              </button>
+              <button onClick={handleDownloadPDF} disabled={pdfLoading}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5 disabled:opacity-60"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">{pdfLoading ? 'Generating...' : 'PDF'}</span>
+              </button>
+              <button onClick={handleExportCSV}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">CSV</span>
+              </button>
+              <button onClick={handleExportExcel} disabled={excelLoading}
+                className="group relative overflow-hidden border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-4 py-2.5 disabled:opacity-60"
+                style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}>
+                <div className="absolute inset-0 bg-white/20 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                <span className="relative">{excelLoading ? 'Generating...' : 'Excel'}</span>
+              </button>
             </div>
           )}
         </div>
@@ -383,15 +643,6 @@ const SalesReport = () => {
                 <div><SectionLabel>To</SectionLabel><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} className={inputClass} /></div>
               </>
             )}
-
-                       {/* Single-branch: branch ID filter hidden
-            {isAdmin && (
-              <div>
-                <SectionLabel>Branch ID</SectionLabel>
-                <input type="text" placeholder="Optional" value={branchId} onChange={e => setBranchId(e.target.value)} className={inputClass} />
-              </div>
-            )}
-            */}
 
             <button onClick={fetchReport} disabled={loading}
               className="group relative overflow-hidden bg-blue-600 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-7 py-2.5 disabled:opacity-50"
@@ -433,17 +684,14 @@ const SalesReport = () => {
               </div>
             )}
 
-            {/* ── HIGHLIGHTS ─────────────────────────────────────────────── */}
+            {/* Highlights */}
             {highlights && (highlights.bestBranch || highlights.bestService || highlights.bestPromo || highlights.bestPeriod) && (
               <div>
                 <SectionLabel>Highlights</SectionLabel>
                 <Divider />
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-
-                  {/* Best Branch */}
                   {highlights.bestBranch && (
                     <HighlightCard
-                     
                       badge="Best Branch"
                       badgeColor="bg-amber-50 text-amber-600 border border-amber-200"
                       title="Highest Revenue Branch"
@@ -452,8 +700,6 @@ const SalesReport = () => {
                       accent="border-amber-200"
                     />
                   )}
-
-                  {/* Worst Branch */}
                   {highlights.worstBranch && (
                     <HighlightCard
                       badge="Needs Attention"
@@ -464,11 +710,8 @@ const SalesReport = () => {
                       accent="border-red-200"
                     />
                   )}
-
-                  {/* Best Service */}
                   {highlights.bestService && (
                     <HighlightCard
-  
                       badge="Top Service"
                       badgeColor="bg-blue-50 text-blue-600 border border-blue-200"
                       title="Highest Revenue Service"
@@ -477,8 +720,6 @@ const SalesReport = () => {
                       accent="border-blue-200"
                     />
                   )}
-
-                  {/* Best Promo */}
                   {highlights.bestPromo && (
                     <HighlightCard
                       icon="🎯"
@@ -490,8 +731,6 @@ const SalesReport = () => {
                       accent="border-green-200"
                     />
                   )}
-
-                  {/* Best Period */}
                   {highlights.bestPeriod && (
                     <HighlightCard
                       badge="Best Period"
@@ -502,7 +741,6 @@ const SalesReport = () => {
                       accent="border-indigo-200"
                     />
                   )}
-
                 </div>
               </div>
             )}
@@ -521,7 +759,6 @@ const SalesReport = () => {
                   {report.perBranch.map((r, i) => (
                     <div key={i} className={`grid grid-cols-5 items-center px-7 py-4 hover:bg-blue-50 transition-colors ${highlights?.bestBranch?.id === r.id ? 'bg-amber-50/50' : ''}`}>
                       <p className="font-sans text-sm font-semibold text-neutral-800 flex items-center gap-2">
-                        
                         {r.branchData?.name || r.id}
                       </p>
                       <p className="font-sans text-sm font-semibold text-neutral-500 text-right">{r.count}</p>
@@ -627,17 +864,11 @@ const SalesReport = () => {
                     ))}
                   </div>
                   {report.summary.map((r, i) => {
-  const id = r.id ?? {}
-  const lbl = id.h != null
-    ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')} ${String(id.h).padStart(2,'0')}:00`
-    : id.d != null ? `${id.y}-${String(id.m).padStart(2,'0')}-${String(id.d).padStart(2,'0')}`
-    : id.y != null && id.m != null ? `${id.y}-${String(id.m).padStart(2,'0')}`
-    : '—'
+                    const lbl = buildPeriodLabel(r)
                     const isBest = highlights?.bestPeriodLabel === lbl
                     return (
                       <div key={i} className={`grid grid-cols-6 items-center px-7 py-4 hover:bg-blue-50 transition-colors ${isBest ? 'bg-indigo-50/40' : ''}`}>
                         <p className="font-sans text-xs font-semibold text-neutral-600 flex items-center gap-1.5">
-         
                           {lbl}
                         </p>
                         <p className="font-sans text-sm font-semibold text-neutral-500 text-right">{r.count}</p>

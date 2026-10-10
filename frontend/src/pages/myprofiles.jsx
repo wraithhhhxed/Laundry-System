@@ -4,10 +4,43 @@ import axios from 'axios'
 import { toast } from 'react-toastify'
 import { assets } from '../assets/assets'
 
+// ─── Max length constants ────────────────────────────────────────────
+const MAX_NAME          = 50
+const MAX_PHONE         = 11
+const MAX_ADDRESS       = 100
+const MAX_IMAGE_MB      = 5
+const MAX_IMAGE_BYTES   = MAX_IMAGE_MB * 1024 * 1024
+
+// ─── Image whitelist ─────────────────────────────────────────────────
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']
+const ALLOWED_IMAGE_EXT   = /\.(jpe?g|png|webp|gif|bmp)$/i
+
+const validateImageFile = (file) => {
+  if (!file) return { ok: false, error: 'No file selected.' }
+  const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type)
+  const extOk  = ALLOWED_IMAGE_EXT.test(file.name || '')
+  if (!typeOk || !extOk) return { ok: false, error: 'Only image files are allowed (JPG, PNG, WEBP, GIF, BMP).' }
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: `Image must be smaller than ${MAX_IMAGE_MB}MB.` }
+  return { ok: true }
+}
+
+// ─── Sanitizers ──────────────────────────────────────────────────────
+const sanitizeName = (v) =>
+  String(v || '').replace(/[^A-Za-z\s.]/g, '').replace(/\s+/g, ' ').replace(/^[\s.]+/, '').slice(0, MAX_NAME)
+
+const sanitizePhone = (v) =>
+  String(v || '').replace(/[^0-9]/g, '').slice(0, MAX_PHONE)
+
+const sanitizeAddress = (v) =>
+  String(v || '').replace(/[^A-Za-z0-9\s,.#\-]/g, '').replace(/\s+/g, ' ').slice(0, MAX_ADDRESS)
+
 const inputCls =
   'w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white'
 
 const readCls = 'font-sans text-sm text-neutral-700 font-bold tracking-tight'
+
+const counterCls = (len, max) =>
+  `normal-case tracking-normal ml-1 font-normal ${len >= max ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`
 
 const MILESTONES = {
   5:  { label: '10% OFF',     short: '10%' },
@@ -28,7 +61,6 @@ const WHEEL_PRIZES = [
 const SEGMENT_ANGLE = 360 / WHEEL_PRIZES.length
 const SEGMENT_COLORS = ['#2563eb', '#1d4ed8']
 
-// Convert polar coords to cartesian (SVG coordinate space)
 const polarToCartesian = (cx, cy, r, angleDeg) => {
   const rad = ((angleDeg - 90) * Math.PI) / 180
   return {
@@ -37,7 +69,6 @@ const polarToCartesian = (cx, cy, r, angleDeg) => {
   }
 }
 
-// Build a single pie-slice path from center
 const describeArc = (cx, cy, r, startAngle, endAngle) => {
   const start = polarToCartesian(cx, cy, r, endAngle)
   const end   = polarToCartesian(cx, cy, r, startAngle)
@@ -54,6 +85,7 @@ const MyProfiles = () => {
   const { userData, setUserData, backendUrl, token, loadUserProfileData } = useContext(AppContext)
   const [isEdit, setIsEdit] = useState(false)
   const [image, setImage] = useState(null)
+  const [imageError, setImageError] = useState('')
   const [loyalty, setLoyalty] = useState(null)
   const [spinning, setSpinning] = useState(false)
   const [heldPrize, setHeldPrize] = useState(null)
@@ -90,12 +122,51 @@ const MyProfiles = () => {
 
   if (!userData) return null
 
+  // ─── Image change with strict validation ─────────────────────────
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const check = validateImageFile(file)
+    if (!check.ok) {
+      toast.error(check.error)
+      setImageError(check.error)
+      e.target.value = ''
+      return
+    }
+
+    setImage(file)
+    setImageError('')
+  }
+
   const handleSave = async () => {
+    // Final validation before save
+    if (userData.name.length > MAX_NAME) {
+      toast.error(`Name cannot exceed ${MAX_NAME} characters.`)
+      return
+    }
+    if (userData.phone && userData.phone.length > MAX_PHONE) {
+      toast.error(`Phone cannot exceed ${MAX_PHONE} characters.`)
+      return
+    }
+    if (userData.address?.line1?.length > MAX_ADDRESS) {
+      toast.error(`Address line 1 cannot exceed ${MAX_ADDRESS} characters.`)
+      return
+    }
+    if (userData.address?.line2?.length > MAX_ADDRESS) {
+      toast.error(`Address line 2 cannot exceed ${MAX_ADDRESS} characters.`)
+      return
+    }
+    if (image) {
+      const check = validateImageFile(image)
+      if (!check.ok) { toast.error(check.error); return }
+    }
+
     try {
       const formData = new FormData()
-      formData.append('name', userData.name)
+      formData.append('name', userData.name.trim())
       formData.append('phone', userData.phone || '')
-            formData.append('address', JSON.stringify(userData.address))
+      formData.append('address', JSON.stringify(userData.address))
       formData.append('gender', userData.gender)
       formData.append('dob', userData.dob)
       if (image) formData.append('image', image)
@@ -109,6 +180,7 @@ const MyProfiles = () => {
       if (data.success) {
         toast.success(data.message)
         setImage(null)
+        setImageError('')
         await loadUserProfileData()
         setIsEdit(false)
       } else {
@@ -186,7 +258,7 @@ const MyProfiles = () => {
                   <img
                     src={image ? URL.createObjectURL(image) : userData.image || assets.upload_icon}
                     alt=''
-                    className='w-32 h-32 object-cover border-4 border-white/20'
+                    className={`w-32 h-32 object-cover border-4 ${imageError ? 'border-red-400' : 'border-white/20'}`}
                     style={{ clipPath: 'polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%)' }}
                   />
                   <div
@@ -195,7 +267,13 @@ const MyProfiles = () => {
                   >
                     <span className='font-sans text-[10px] uppercase tracking-widest text-white font-black'>Update</span>
                   </div>
-                  <input type='file' id='image' accept='image/*' hidden onChange={e => setImage(e.target.files[0])} />
+                  <input
+                    type='file'
+                    id='image'
+                    accept='image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp'
+                    hidden
+                    onChange={handleImageChange}
+                  />
                 </label>
               ) : (
                 <img
@@ -205,6 +283,11 @@ const MyProfiles = () => {
                   style={{ clipPath: 'polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%)' }}
                 />
               )}
+              {imageError && isEdit && (
+                <p className='font-sans text-[10px] text-red-300 uppercase tracking-widest text-center mt-2'>
+                  {imageError}
+                </p>
+              )}
             </div>
 
             <div className='relative z-10 w-full text-center'>
@@ -212,10 +295,9 @@ const MyProfiles = () => {
                 <input
                   type='text'
                   value={userData.name}
-                  onChange={e => {
-                    const v = e.target.value
-                    if (/^[a-zA-Z\s.]*$/.test(v)) setUserData(prev => ({ ...prev, name: v }))
-                  }}
+                  maxLength={MAX_NAME}
+                  onDrop={e => e.preventDefault()}
+                  onChange={e => setUserData(prev => ({ ...prev, name: sanitizeName(e.target.value) }))}
                   className='w-full px-3 py-2 bg-white/10 border border-white/30 text-white text-center font-sans text-sm font-bold focus:outline-none focus:bg-white/20 transition-all'
                 />
               ) : (
@@ -224,6 +306,12 @@ const MyProfiles = () => {
                 </p>
               )}
               <p className='font-sans text-[10px] text-white/50 uppercase tracking-[0.2em] font-bold mt-2'>{userData.email}</p>
+
+              {isEdit && (
+                <p className={`font-sans text-[9px] ${counterCls(userData.name.length, MAX_NAME)} text-center mt-1`}>
+                  {userData.name.length}/{MAX_NAME}
+                </p>
+              )}
 
               {userData.googleId && (
                 <div className='mt-3 inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 border border-white/20'>
@@ -251,7 +339,7 @@ const MyProfiles = () => {
                     <div className='absolute inset-0 bg-blue-50 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
                   </button>
                   <button
-                    onClick={() => { setIsEdit(false); setImage(null) }}
+                    onClick={() => { setIsEdit(false); setImage(null); setImageError('') }}
                     className='w-full py-3 font-sans text-[10px] tracking-[0.2em] uppercase font-bold border border-white/30 text-white/70 hover:text-white hover:border-white transition-all'
                     style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
                   >
@@ -282,16 +370,19 @@ const MyProfiles = () => {
 
               <div className='grid grid-cols-1 gap-6'>
                 <div className='flex flex-col gap-2'>
-                  <label className='uppercase tracking-[0.2em] text-[9px] text-neutral-400 font-sans font-bold'>Phone Number</label>
+                  <label className='uppercase tracking-[0.2em] text-[9px] text-neutral-400 font-sans font-bold'>
+                    Phone Number
+                    {isEdit && <span className={counterCls((userData.phone || '').length, MAX_PHONE)}>({(userData.phone || '').length}/{MAX_PHONE})</span>}
+                  </label>
                   {isEdit ? (
                     <input
                       className={inputCls}
                       type='text'
+                      inputMode='numeric'
                       value={userData.phone || ''}
-                                            onChange={e => {
-                        const v = e.target.value
-                        if (/^[0-9]*$/.test(v)) setUserData(prev => ({ ...prev, phone: v }))
-                      }}
+                      maxLength={MAX_PHONE}
+                      onDrop={e => e.preventDefault()}
+                      onChange={e => setUserData(prev => ({ ...prev, phone: sanitizePhone(e.target.value) }))}
                     />
                   ) : (
                     <p className={readCls}>{userData.phone || 'Not provided'}</p>
@@ -307,15 +398,29 @@ const MyProfiles = () => {
                         type='text'
                         placeholder='Street, Barangay'
                         value={userData.address.line1}
-                        onChange={e => setUserData(prev => ({ ...prev, address: { ...prev.address, line1: e.target.value } }))}
+                        maxLength={MAX_ADDRESS}
+                        onDrop={e => e.preventDefault()}
+                        onChange={e => setUserData(prev => ({ ...prev, address: { ...prev.address, line1: sanitizeAddress(e.target.value) } }))}
                       />
+                      <div className='flex justify-end -mt-1'>
+                        <p className={`font-sans text-[10px] ${counterCls(userData.address.line1.length, MAX_ADDRESS)}`}>
+                          ({userData.address.line1.length}/{MAX_ADDRESS})
+                        </p>
+                      </div>
                       <input
                         className={inputCls}
                         type='text'
                         placeholder='City, Province'
                         value={userData.address.line2}
-                        onChange={e => setUserData(prev => ({ ...prev, address: { ...prev.address, line2: e.target.value } }))}
+                        maxLength={MAX_ADDRESS}
+                        onDrop={e => e.preventDefault()}
+                        onChange={e => setUserData(prev => ({ ...prev, address: { ...prev.address, line2: sanitizeAddress(e.target.value) } }))}
                       />
+                      <div className='flex justify-end -mt-1'>
+                        <p className={`font-sans text-[10px] ${counterCls(userData.address.line2.length, MAX_ADDRESS)}`}>
+                          ({userData.address.line2.length}/{MAX_ADDRESS})
+                        </p>
+                      </div>
                     </div>
                   ) : (
                     <p className={`${readCls} leading-relaxed`}>

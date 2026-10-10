@@ -14,7 +14,7 @@ const Sidebar = () => {
 
   const maintenanceItems = [
     { to: '/admin/services',        label: 'Services' },
-    { to: '/admin/extra-services',  label: 'Extra Services' },
+    //{ to: '/admin/extra-services',  label: 'Extra Services' },
     { to: '/admin/promo-codes',     label: 'Promos' },
     { to: '/admin/products',        label: 'Products' },
         { to: '/admin/inventory',       label: 'Inventory' },
@@ -27,6 +27,7 @@ const Sidebar = () => {
     { to: '/admin/vat-settings', label: 'VAT Settings' },
     { to: '/admin/faqs',         label: 'FAQ Settings' },
     { to: '/admin/audit-logs',   label: 'Audit Log' },
+    { to: '/admin/change-password', label: 'Change Password' },
   ]
 
   if (!aToken) return null

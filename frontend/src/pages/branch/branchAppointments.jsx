@@ -28,10 +28,38 @@ const WALKIN_DELIVERY_STEPS = [
   { status: 'delivered',         label: 'Delivered' },
 ]
 
+const ONLINE_RIDER_PICKUP_STEPS = [
+  { status: 'pending_approval', label: 'Pending Approval' },
+  { status: 'approved',         label: 'Approved' },
+  { status: 'rider_dispatched', label: 'Dispatch Rider' },
+  { status: 'picked_up',        label: 'Picked Up' },
+  { status: 'in_progress',      label: 'On Process' },
+  { status: 'delivered',        label: 'Completed' },
+]
+
+const ONLINE_DROPOFF_DELIVERY_STEPS = [
+  { status: 'pending_approval', label: 'Pending Approval' },
+  { status: 'approved',         label: 'Approved' },
+  { status: 'in_progress',      label: 'On Process' },
+  { status: 'out_for_delivery', label: 'Out for Delivery' },
+  { status: 'delivered',        label: 'Delivered' },
+]
+
+const ONLINE_DROPOFF_PICKUP_STEPS = [
+  { status: 'pending_approval', label: 'Pending Approval' },
+  { status: 'approved',         label: 'Approved' },
+  { status: 'in_progress',      label: 'On Process' },
+  { status: 'delivered',        label: 'Completed' },
+]
+
 const getSteps = (appt) => {
-  const isWalkIn = appt.bookingSource === 'WALK_IN'
-  if (appt.fulfillmentMethod === 'SELF_PICKUP') return SELF_PICKUP_STEPS
-  if (isWalkIn) return WALKIN_DELIVERY_STEPS
+  if (appt.bookingSource === 'WALK_IN')
+    return appt.fulfillmentMethod === 'SELF_PICKUP' ? SELF_PICKUP_STEPS : WALKIN_DELIVERY_STEPS
+  const selfDropoff = appt.intakeMethod === 'SELF_DROPOFF'
+  const selfPickup  = appt.fulfillmentMethod === 'SELF_PICKUP'
+  if (selfDropoff && selfPickup) return ONLINE_DROPOFF_PICKUP_STEPS
+  if (selfDropoff) return ONLINE_DROPOFF_DELIVERY_STEPS
+  if (selfPickup) return ONLINE_RIDER_PICKUP_STEPS
   return DELIVERY_STEPS
 }
 
@@ -303,6 +331,7 @@ const StatusChip = ({ status, steps = DELIVERY_STEPS }) => {
 
 const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => {
   const isSelfPickupTarget = appt.__targetStatus === 'delivered' && appt.fulfillmentMethod === 'SELF_PICKUP'
+    const confirmLabel = appt.__printOnly ? 'Done' : (isSelfPickupTarget ? 'Mark Completed' : 'Out for Delivery')
   const [printed, setPrinted] = useState(false)
   const [printError, setPrintError] = useState(false)
 
@@ -572,12 +601,12 @@ const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => 
           </button>
           <button onClick={onConfirm} disabled={!printed || loading || printError} className={`group relative overflow-hidden font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center justify-center flex-1 py-2.5 disabled:cursor-not-allowed transition-colors ${printed && !printError ? 'bg-blue-600 text-white' : 'bg-neutral-200 text-neutral-400'}`} style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
             {printed && !printError && <div className="absolute inset-0 bg-blue-800 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />}
-            <span className="relative">{loading ? 'Processing...' : (isSelfPickupTarget ? 'Mark Completed' : 'Out for Delivery')}</span>
+            <span className="relative">{loading ? 'Processing...' : confirmLabel}</span>
           </button>
         </div>
         {(!printed || printError) && (
           <p className="text-center font-sans text-[10px] text-neutral-400 pb-4">
-            {printError ? 'Fix the issues above then try again' : `Print the receipt first to enable the ${isSelfPickupTarget ? 'Mark Completed' : 'Out for Delivery'} button`}
+            {printError ? 'Fix the issues above then try again' : `Print the receipt first to enable the ${confirmLabel} button`}
           </p>
         )}
       </div>
@@ -1027,9 +1056,10 @@ const AppointmentCard = ({
 
   const canWeigh       = !isCancelled && !isCompleted && !isArchived && appt.deliveryStatus === 'in_progress' && !isPaid && !isWalkIn && !isWeighed
   const canConfirmCash = !isCancelled && !isPaid && isCashMethod && !isArchived && (
-    isSelfPickup
-      ? ['approved', 'in_progress'].includes(appt.deliveryStatus)
-      : appt.deliveryStatus === 'out_for_delivery'
+    (isWalkIn && ['approved', 'in_progress'].includes(appt.deliveryStatus)) ||
+    (isSelfPickup
+      ? ['approved', 'in_progress'].includes(appt.deliveryStatus) && (isWalkIn || isWeighed)
+      : appt.deliveryStatus === 'out_for_delivery')
   )
 
   const blockedByOnlinePayment = isOnlineMethod && !isPaid
@@ -1048,7 +1078,6 @@ const AppointmentCard = ({
   // until the actual weight has been confirmed.
   const blockedByWeightConfirmation =
     !isWalkIn &&
-    !isSelfPickup &&
     appt.deliveryStatus === 'in_progress' &&
     !isWeighed
 
@@ -1063,7 +1092,6 @@ const AppointmentCard = ({
   const unlockAt = getUnlockAt(appt)
   const blockedByPickupTime =
     !isWalkIn &&
-    !isSelfPickup &&
     nextStatus?.status === 'rider_dispatched' &&
     unlockAt !== null &&
     Date.now() < unlockAt.getTime()
@@ -1104,7 +1132,7 @@ const AppointmentCard = ({
       blockedByMachineRelease
     ) return
     if (needsMachine) { onPickMachine(appt); return }
-    const needsReceipt = isSelfPickup ? nextStatus.status === 'delivered' : nextStatus.status === 'out_for_delivery'
+       const needsReceipt = !isWalkIn && (isSelfPickup ? nextStatus.status === 'delivered' : nextStatus.status === 'out_for_delivery')
     if (needsReceipt) onReceipt({ ...appt, __targetStatus: nextStatus.status })
     else onNextStatus(appt.id, nextStatus.status)
   }
@@ -1221,6 +1249,12 @@ const AppointmentCard = ({
                 )}
                 {appt.bookingSource && (
                   <span>Source: <span className="font-medium">{appt.bookingSource}</span></span>
+                )}
+                {appt.bookingSource === 'ONLINE' && (
+                  <span>Drop-off: <span className="font-medium">{appt.intakeMethod === 'SELF_DROPOFF' ? 'Self drop-off' : 'Rider pickup'}</span></span>
+                )}
+                {appt.bookingSource === 'ONLINE' && (
+                  <span>Pick-up: <span className="font-medium">{appt.fulfillmentMethod === 'SELF_PICKUP' ? 'Self pick-up' : 'Delivery'}</span></span>
                 )}
               </div>
             </div>
@@ -1408,7 +1442,7 @@ const AppointmentCard = ({
                 style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
                 <div className="absolute inset-0 bg-blue-800 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
                 <span className="relative">
-                  {(nextStatus.status === 'out_for_delivery' || (isSelfPickup && nextStatus.status === 'delivered')) ? 'Print & ' : ''}{nextStatus.label}
+                  {(!isWalkIn && (nextStatus.status === 'out_for_delivery' || (isSelfPickup && nextStatus.status === 'delivered'))) ? 'Print & ' : ''}{nextStatus.label}
                 </span>
               </button>
             )}
@@ -1425,8 +1459,7 @@ const AppointmentCard = ({
             {canConfirmCash && (
               <button onClick={() => onCash(appt)}
                 className="group relative overflow-hidden bg-green-600 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center px-5 py-2.5"
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <div className="absolute inset-0 bg-green-700 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>                <div className="absolute inset-0 bg-green-700 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
                 <span className="relative">Confirm Payment</span>
               </button>
             )}
@@ -1519,10 +1552,17 @@ const AllAppointments = () => {
     setModalLoading(true)
     const ok = await confirmPayment(paymentModal.id, method)
     setModalLoading(false)
-    if (ok) setPaymentModal(null)
+    if (ok) {
+      const paidAppt = paymentModal
+      setPaymentModal(null)
+      if (paidAppt.bookingSource === 'WALK_IN') {
+        setReceiptModal({ ...paidAppt, paymentStatus: 'paid_cash', __printOnly: true })
+      }
+    }
   }
 
   const handleReceiptConfirm = async () => {
+    if (receiptModal.__printOnly) { setReceiptModal(null); return }
     setModalLoading(true)
     await updateDeliveryStatus(receiptModal.id, receiptModal.__targetStatus || 'out_for_delivery')
     setModalLoading(false)

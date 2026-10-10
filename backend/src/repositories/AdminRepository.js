@@ -12,6 +12,10 @@ class AdminRepository {
   async create(data) {
     return await prisma.admin.create({ data });
   }
+
+  async updateById(id, data) {
+    return await prisma.admin.update({ where: { id }, data });
+  }
 }
 
 export default new AdminRepository();

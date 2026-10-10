@@ -6,6 +6,9 @@ import {
   Tooltip, XAxis, YAxis,
   ResponsiveContainer, Legend,
 } from 'recharts'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
+import * as XLSX from 'xlsx'
 
 const PRIMARY    = '#2563eb'
 const BAR_COLORS = ['#2563eb','#3b82f6','#60a5fa','#93bbfc','#1d4ed8','#1e40af']
@@ -67,7 +70,7 @@ const EarningsTooltip = ({ active, payload, label }) => {
 // Service name shortener
 const shortenServiceName = (name) => {
   if (!name) return 'Unknown'
-  
+
   const shortMap = {
     'DIYSelf-Service': 'DIY Self',
     'Drop-off (2Sabon 2Downy +Booster)': 'Drop-off (2S+2D+B)',
@@ -77,20 +80,20 @@ const shortenServiceName = (name) => {
     'Drop-off (2Detergent, 2FabricConditioner+ Booste': 'Drop-off (2D+2FC+B)',
     'DIY Self-Service': 'DIY Self',
   }
-  
+
   // Check for exact matches first
   if (shortMap[name]) return shortMap[name]
-  
+
   // Check for partial matches
   for (const [key, value] of Object.entries(shortMap)) {
     if (name.includes(key) || key.includes(name)) return value
   }
-  
+
   // If name is too long, truncate
   if (name.length > 20) {
     return name.substring(0, 18) + '…'
   }
-  
+
   return name
 }
 
@@ -143,6 +146,178 @@ const Dashboard = () => {
     ? Math.round((statusCounts.completed / totalAppointments) * 100)
     : 0
 
+  // ─── PDF EXPORT ──────────────────────────────────────────────────
+  const handleExportPDF = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+    const now = new Date()
+    const dateStr = now.toLocaleString('en-PH', { dateStyle: 'long', timeStyle: 'short' })
+
+    // Header banner
+    doc.setFillColor(37, 99, 235)
+    doc.rect(0, 0, 210, 28, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(18)
+    doc.text('SELFIE WASH', 14, 14)
+    doc.setFontSize(9)
+    doc.setFont('helvetica', 'normal')
+    doc.text('Dashboard Report', 14, 21)
+
+    doc.setTextColor(60, 60, 60)
+    doc.setFontSize(9)
+    doc.text(`Generated: ${dateStr}`, 14, 36)
+
+    // Overview summary
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(37, 99, 235)
+    doc.text('Overview', 14, 46)
+
+    autoTable(doc, {
+      startY: 50,
+      head: [['Metric', 'Value']],
+      body: [
+        ['Total Earnings', `PHP ${Number(totalEarnings || 0).toLocaleString()}`],
+        ['Total Appointments', totalAppointments],
+        ['Total Customers', totalCustomers],
+        ['Completion Rate', `${completionRate}%`],
+        ['Completed', statusCounts.completed || 0],
+        ['Pending', statusCounts.pending || 0],
+        ['Cancelled', statusCounts.cancelled || 0],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [37, 99, 235], fontSize: 9, textColor: 255 },
+      bodyStyles: { fontSize: 9 },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } },
+    })
+
+    // Earnings by month
+    if (earningsByMonth?.length) {
+      let y = doc.lastAutoTable.finalY + 12
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11)
+      doc.setTextColor(37, 99, 235)
+      doc.text('Earnings — Last 6 Months', 14, y)
+      autoTable(doc, {
+        startY: y + 4,
+        head: [['Month', 'Earnings']],
+        body: earningsByMonth.map(m => [
+          m.month,
+          `PHP ${Number(m.earnings || 0).toLocaleString()}`,
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [37, 99, 235], fontSize: 9, textColor: 255 },
+        bodyStyles: { fontSize: 9 },
+        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } },
+      })
+    }
+
+    // Bookings by service
+    if (appointmentsByService?.length) {
+      let y = doc.lastAutoTable.finalY + 12
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11)
+      doc.setTextColor(37, 99, 235)
+      doc.text('Bookings by Service', 14, y)
+      autoTable(doc, {
+        startY: y + 4,
+        head: [['Service', 'Bookings']],
+        body: appointmentsByService.map(s => [s.name, s.count]),
+        theme: 'grid',
+        headStyles: { fillColor: [37, 99, 235], fontSize: 9, textColor: 255 },
+        bodyStyles: { fontSize: 9 },
+        columnStyles: { 0: { fontStyle: 'bold' } },
+      })
+    }
+
+    // Latest appointments
+    if (latestAppointments?.length) {
+      let y = doc.lastAutoTable.finalY + 12
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11)
+      doc.setTextColor(37, 99, 235)
+      doc.text('Latest Appointments', 14, y)
+      autoTable(doc, {
+        startY: y + 4,
+        head: [['Customer', 'Date', 'Time', 'Amount', 'Status']],
+        body: latestAppointments.map(a => [
+          a.userData?.name || '—',
+          a.slotDate || '—',
+          a.slotTime || '—',
+          `PHP ${Number(a.finalAmount ?? a.totalAmount ?? 0).toLocaleString()}`,
+          a.cancelled ? 'Cancelled' : a.isCompleted ? 'Completed' : 'Pending',
+        ]),
+        theme: 'grid',
+        headStyles: { fillColor: [37, 99, 235], fontSize: 9, textColor: 255 },
+        bodyStyles: { fontSize: 9 },
+      })
+    }
+
+    doc.save(`SelfieWash-Dashboard-${now.toISOString().slice(0, 10)}.pdf`)
+  }
+
+  // ─── EXCEL EXPORT ────────────────────────────────────────────────
+  const handleExportExcel = () => {
+    const now = new Date()
+    const wb = XLSX.utils.book_new()
+
+    // Summary sheet
+    const summarySheet = XLSX.utils.aoa_to_sheet([
+      ['SELFIE WASH — Dashboard Report'],
+      ['Generated', now.toLocaleString('en-PH')],
+      [],
+      ['Metric', 'Value'],
+      ['Total Earnings', Number(totalEarnings || 0)],
+      ['Total Appointments', totalAppointments],
+      ['Total Customers', totalCustomers],
+      ['Completion Rate (%)', completionRate],
+      ['Completed', statusCounts.completed || 0],
+      ['Pending', statusCounts.pending || 0],
+      ['Cancelled', statusCounts.cancelled || 0],
+    ])
+    summarySheet['!cols'] = [{ wch: 26 }, { wch: 22 }]
+    XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary')
+
+    // Earnings by month
+    if (earningsByMonth?.length) {
+      const ws = XLSX.utils.json_to_sheet(
+        earningsByMonth.map(m => ({ Month: m.month, Earnings: Number(m.earnings || 0) }))
+      )
+      ws['!cols'] = [{ wch: 14 }, { wch: 18 }]
+      XLSX.utils.book_append_sheet(wb, ws, 'Earnings by Month')
+    }
+
+    // Bookings by service
+    if (appointmentsByService?.length) {
+      const ws = XLSX.utils.json_to_sheet(
+        appointmentsByService.map(s => ({ Service: s.name, Bookings: s.count }))
+      )
+      ws['!cols'] = [{ wch: 45 }, { wch: 12 }]
+      XLSX.utils.book_append_sheet(wb, ws, 'Bookings by Service')
+    }
+
+    // Latest appointments
+    if (latestAppointments?.length) {
+      const ws = XLSX.utils.json_to_sheet(
+        latestAppointments.map(a => ({
+          Customer: a.userData?.name || '—',
+          Email: a.userData?.email || '',
+          Date: a.slotDate || '',
+          Time: a.slotTime || '',
+          Amount: Number(a.finalAmount ?? a.totalAmount ?? 0),
+          Status: a.cancelled ? 'Cancelled' : a.isCompleted ? 'Completed' : 'Pending',
+        }))
+      )
+      ws['!cols'] = [
+        { wch: 24 }, { wch: 28 }, { wch: 12 },
+        { wch: 10 }, { wch: 12 }, { wch: 12 },
+      ]
+      XLSX.utils.book_append_sheet(wb, ws, 'Latest Appointments')
+    }
+
+    XLSX.writeFile(wb, `SelfieWash-Dashboard-${now.toISOString().slice(0, 10)}.xlsx`)
+  }
+
   return (
     <div style={{ fontFamily: "'Georgia', serif" }} className="min-h-screen bg-neutral-50">
 
@@ -176,18 +351,39 @@ const Dashboard = () => {
               <p className="font-sans text-[10px] text-blue-300 uppercase tracking-[0.3em] font-semibold">{today}</p>
             </div>
 
-            {/* Quick KPI strip */}
-            <div className="flex items-center gap-0 border border-white/10">
-              {[
-                                { label: 'Completion Rate', value: `${completionRate}%`,  color: 'text-emerald-300' },
-                // { label: 'Branches',        value: totalBranches,         color: 'text-blue-200'  },
-                { label: 'Customers',       value: totalCustomers,        color: 'text-sky-300'     },
-              ].map((kpi, i) => (
-                <div key={i} className={`px-6 py-4 ${i < 1 ? 'border-r border-white/10' : ''}`}>
-                  <p className="font-sans text-[9px] uppercase tracking-[0.25em] text-blue-300 font-bold mb-1">{kpi.label}</p>
-                  <p className={`font-sans font-black text-xl ${kpi.color}`} style={{ letterSpacing: '-0.03em' }}>{kpi.value}</p>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-end gap-4">
+              {/* Export buttons */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleExportPDF}
+                  className="group relative overflow-hidden border border-white/30 bg-white/10 text-white font-sans text-[10px] tracking-[0.2em] uppercase font-bold px-4 py-2.5"
+                  style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
+                >
+                  <div className="absolute inset-0 bg-white/10 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                  <span className="relative">Export PDF</span>
+                </button>
+                <button
+                  onClick={handleExportExcel}
+                  className="group relative overflow-hidden border border-white/30 bg-white/10 text-white font-sans text-[10px] tracking-[0.2em] uppercase font-bold px-4 py-2.5"
+                  style={{ clipPath: 'polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)' }}
+                >
+                  <div className="absolute inset-0 bg-white/10 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                  <span className="relative">Export Excel</span>
+                </button>
+              </div>
+
+              {/* Quick KPI strip */}
+              <div className="flex items-center gap-0 border border-white/10">
+                {[
+                  { label: 'Completion Rate', value: `${completionRate}%`,  color: 'text-emerald-300' },
+                  { label: 'Customers',       value: totalCustomers,        color: 'text-sky-300'     },
+                ].map((kpi, i) => (
+                  <div key={i} className={`px-6 py-4 ${i < 1 ? 'border-r border-white/10' : ''}`}>
+                    <p className="font-sans text-[9px] uppercase tracking-[0.25em] text-blue-300 font-bold mb-1">{kpi.label}</p>
+                    <p className={`font-sans font-black text-xl ${kpi.color}`} style={{ letterSpacing: '-0.03em' }}>{kpi.value}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -204,9 +400,8 @@ const Dashboard = () => {
           <SectionLabel>Overview</SectionLabel>
           <Divider />
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-            <StatCard label="Total Earnings"     value={`â‚±${totalEarnings.toLocaleString()}`} sub="All-time revenue"  />
+            <StatCard label="Total Earnings" value={`₱${totalEarnings.toLocaleString()}`} sub="All-time revenue" />
             <StatCard label="Total Appointments" value={totalAppointments}                     sub="All bookings"      />
-            {/* <StatCard label="Branches"           value={totalBranches}                         sub="Active locations"  /> */}
             <StatCard label="Customers"          value={totalCustomers}                        sub="Registered users"  />
           </div>
         </div>
@@ -303,8 +498,8 @@ const Dashboard = () => {
                     <YAxis type="category" dataKey="shortName" width={100}
                       tick={{ fontSize: 9, fill: '#374151', fontFamily: 'sans-serif', fontWeight: 700 }}
                       axisLine={false} tickLine={false} />
-                    <Tooltip 
-                      cursor={{ fill: '#eff6ff' }} 
+                    <Tooltip
+                      cursor={{ fill: '#eff6ff' }}
                       formatter={(v, name, props) => {
                         const originalName = props.payload?.name || ''
                         return [v, originalName]
@@ -342,7 +537,7 @@ const Dashboard = () => {
               ) : (
                 <div className="divide-y divide-blue-50">
                   {/* Header row */}
-                                    <div className="grid grid-cols-4 pb-3 border-b border-blue-100">
+                  <div className="grid grid-cols-4 pb-3 border-b border-blue-100">
                     {['Customer', 'Date & Time', 'Amount', 'Status'].map(h => (
                       <p key={h} className="font-sans text-[9px] uppercase tracking-[0.3em] text-blue-300 font-bold">{h}</p>
                     ))}
@@ -351,7 +546,7 @@ const Dashboard = () => {
                   {latestAppointments.map((appt) => (
                     <div
                       key={appt.id}
-                      className="grid grid-cols-4 items-center py-3.5 hover:bg-blue-50/60 -mx-7 px-7 transition-colors cursor-default group"                    >
+                      className="grid grid-cols-4 items-center py-3.5 hover:bg-blue-50/60 -mx-7 px-7 transition-colors cursor-default group">
                       {/* Customer */}
                       <div className="flex items-center gap-2.5">
                         {appt.userData?.image ? (
@@ -368,12 +563,6 @@ const Dashboard = () => {
                           {appt.userData?.name || '—'}
                         </span>
                       </div>
-
-                                            {/* Single-branch: branch cell hidden
-                      <div className="font-sans text-xs text-neutral-500 truncate max-w-[80px]">
-                        {appt.branchData?.name || '—'}
-                      </div>
-                      */}
 
                       {/* Date & Time */}
                       <div>

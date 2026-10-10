@@ -8,10 +8,47 @@ import { GoogleLogin } from '@react-oauth/google'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { assets } from '../assets/assets'
 
+// ─── Max length constants ────────────────────────────────────────────
+const MAX_NAME     = 50
+const MAX_EMAIL    = 50
+const MAX_PHONE    = 11
+const MAX_PASSWORD = 100
+const MAX_ADDRESS  = 100
+
 const inputCls =
   'w-full px-0 py-3.5 border-b-2 border-slate-300 font-sans text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-all duration-300 bg-transparent'
 
-const PasswordInput = ({ value, onChange, className, required, placeholder }) => {
+const counterCls = (len, max) =>
+  `normal-case font-normal ml-2 tracking-normal ${len >= max ? 'text-amber-500 font-semibold' : 'text-slate-400'}`
+
+// ─── Sanitizers ──────────────────────────────────────────────────────
+const sanitizeName = (v) => {
+  let s = String(v || '').replace(/[^A-Za-z\s.]/g, '')
+  s = s.replace(/\s+/g, ' ')
+  s = s.replace(/^[\s.]+/, '')
+  return s.slice(0, MAX_NAME)
+}
+
+const sanitizeEmail = (v) => {
+  let s = String(v || '').replace(/[^A-Za-z0-9@._+-]/g, '').toLowerCase()
+  s = s.replace(/^[._+-]+/, '')
+  return s.slice(0, MAX_EMAIL)
+}
+
+const sanitizePhone = (v) => String(v || '').replace(/[^0-9]/g, '').slice(0, MAX_PHONE)
+
+const sanitizeAddress = (v) => {
+  let s = String(v || '').replace(/[^A-Za-z0-9\s,.#\-]/g, '')
+  s = s.replace(/\s+/g, ' ')
+  s = s.replace(/,{2,}/g, ',')
+  s = s.replace(/\.{2,}/g, '.')
+  s = s.replace(/^[\s,.\-#]+/, '')
+  return s.slice(0, MAX_ADDRESS)
+}
+
+const sanitizePassword = (v) => String(v || '').slice(0, MAX_PASSWORD)
+
+const PasswordInput = ({ value, onChange, className, required, placeholder, maxLength }) => {
   const [show, setShow] = useState(false)
   return (
     <div className='relative'>
@@ -22,6 +59,7 @@ const PasswordInput = ({ value, onChange, className, required, placeholder }) =>
         onChange={onChange}
         required={required}
         placeholder={placeholder}
+        maxLength={maxLength}
         style={{ paddingRight: '2.5rem' }}
       />
       <button
@@ -151,14 +189,19 @@ const Login = () => {
     e.preventDefault()
 
     if (isSignUp) {
-      if (!/^[a-zA-Z\s.]+$/.test(name.trim()))
-        return toast.error('Name must contain letters only.')
-      if (!/^09\d{9}$/.test(phone))
-        return toast.error('Phone number must be 11 digits and start with 09.')
-      if (password.length < 8)
-        return toast.error('Password must be at least 8 characters.')
-      if (password !== confirmPass)
-        return toast.error('Passwords do not match.')
+      if (!name.trim())                          return toast.error('Name is required.')
+      if (name.trim().length > MAX_NAME)         return toast.error(`Name cannot exceed ${MAX_NAME} characters.`)
+      if (!/^[a-zA-Z\s.]+$/.test(name.trim()))   return toast.error('Name must contain letters only.')
+      if (!email.trim())                         return toast.error('Email is required.')
+      if (email.length > MAX_EMAIL)              return toast.error(`Email cannot exceed ${MAX_EMAIL} characters.`)
+      if (!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email))
+                                                 return toast.error('Please enter a valid email address.')
+      if (!/^09\d{9}$/.test(phone))              return toast.error('Phone number must be 11 digits and start with 09.')
+      if (address.line1.length > MAX_ADDRESS)    return toast.error(`Address line 1 cannot exceed ${MAX_ADDRESS} characters.`)
+      if (address.line2.length > MAX_ADDRESS)    return toast.error(`Address line 2 cannot exceed ${MAX_ADDRESS} characters.`)
+      if (password.length > MAX_PASSWORD)        return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters.`)
+      if (password.length < 8)                   return toast.error('Password must be at least 8 characters.')
+      if (password !== confirmPass)              return toast.error('Passwords do not match.')
     }
 
     triggerBubbleBurst()
@@ -166,7 +209,13 @@ const Login = () => {
 
     try {
       if (state === 'Sign Up') {
-        const payload = { name, email, password, phone, address: JSON.stringify(address) }
+        const payload = {
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          phone,
+          address: JSON.stringify({ line1: address.line1, line2: address.line2 }),
+        }
         const { data } = await axios.post(backendUrl + '/api/user/register', payload)
 
         await new Promise(res => setTimeout(res, 500))
@@ -183,7 +232,7 @@ const Login = () => {
         return
       }
 
-      const { data } = await axios.post(backendUrl + '/api/auth/login', { email, password })
+      const { data } = await axios.post(backendUrl + '/api/auth/login', { email: email.trim(), password })
 
       await new Promise(res => setTimeout(res, 500))
 
@@ -243,7 +292,6 @@ const Login = () => {
     >
 
       <style>{`
-        /* Ambient bubbles — slow drift in place, stay on screen */
         @keyframes bubbleDrift1 {
           0%   { transform: translate(0, 0) scale(1); }
           50%  { transform: translate(25px, -35px) scale(1.05); }
@@ -260,23 +308,11 @@ const Login = () => {
           100% { transform: translate(-25px, -30px) scale(1.06); }
         }
 
-        /* Burst bubbles — one-shot rise and fade */
         @keyframes burstRise {
-          0% {
-            transform: translate(0, 0) scale(0.3);
-            opacity: 0;
-          }
-          15% {
-            opacity: 1;
-          }
-          60% {
-            transform: translate(var(--drift), -70vh) scale(1.1);
-            opacity: 0.95;
-          }
-          100% {
-            transform: translate(calc(var(--drift) * 1.4), -110vh) scale(1.3);
-            opacity: 0;
-          }
+          0% { transform: translate(0, 0) scale(0.3); opacity: 0; }
+          15% { opacity: 1; }
+          60% { transform: translate(var(--drift), -70vh) scale(1.1); opacity: 0.95; }
+          100% { transform: translate(calc(var(--drift) * 1.4), -110vh) scale(1.3); opacity: 0; }
         }
 
         @keyframes waveDrift1 {
@@ -307,7 +343,7 @@ const Login = () => {
         }
       `}</style>
 
-      {/* ===== BACKGROUND ===== */}
+      {/* BACKGROUND */}
       <div className='absolute inset-0 w-full h-full pointer-events-none overflow-hidden'>
 
         <div
@@ -317,7 +353,6 @@ const Login = () => {
           }}
         />
 
-        {/* ===== AMBIENT BUBBLES — drift in place, never leave screen ===== */}
         <Bubble size={120} top='8%'   left='4%'   duration='14s' delay='0s'    opacity={0.85} />
         <Bubble size={38}  top='20%'  left='9%'   duration='11s' delay='2s'    opacity={0.6} />
         <Bubble size={70}  top='32%'  left='15%'  duration='16s' delay='4s'    opacity={0.75} />
@@ -369,9 +404,8 @@ const Login = () => {
         </div>
 
       </div>
-      {/* ===== END BACKGROUND ===== */}
 
-      {/* ===== BURST BUBBLES OVERLAY — only on login/signup click ===== */}
+      {/* BURST BUBBLES */}
       <div className='absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-20'>
         {burstBubbles.map((b, i) => (
           <div
@@ -423,12 +457,10 @@ const Login = () => {
           </div>
         ))}
       </div>
-      {/* ===== END BURST BUBBLES ===== */}
 
       {/* Main Content */}
       <div className='relative z-10 w-full min-h-screen flex flex-col lg:flex-row'>
 
-        {/* Left Panel - Only show on Login */}
         {!isSignUp && (
           <div className='hidden lg:flex w-1/2 flex-col justify-center items-center px-4 xl:px-6 py-12 lg:pr-4'>
             <div className='w-full max-w-xl flex flex-col justify-center items-center px-10 xl:px-14 py-16 text-center'>
@@ -464,7 +496,6 @@ const Login = () => {
           </div>
         )}
 
-        {/* Right Panel - Form */}
         <div className={`flex-1 flex items-center justify-center px-4 sm:px-10 lg:px-6 py-8 sm:py-12 ${isSignUp ? 'lg:pl-6' : 'lg:pl-4'}`}>
           <div
             className={`form-card-clip w-full max-w-md mx-auto bg-white/85 backdrop-blur-xl border border-white shadow-[0_1px_3px_rgba(15,23,42,0.06),0_20px_50px_-12px_rgba(15,23,42,0.18)] px-6 sm:px-10 py-8 sm:py-10 ${isSignUp ? 'lg:max-w-lg' : ''}`}
@@ -489,16 +520,17 @@ const Login = () => {
                   <div className='group'>
                     <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans block mb-2 group-focus-within:text-blue-600 transition-colors'>
                       Full name
+                      <span className={counterCls(name.length, MAX_NAME)}>({name.length}/{MAX_NAME})</span>
                     </label>
                     <input
                       className={inputCls}
                       type='text'
                       value={name}
-                      onChange={e => {
-                        const v = e.target.value
-                        if (/^[a-zA-Z\s.]*$/.test(v)) setName(v)
-                      }}
+                      maxLength={MAX_NAME}
+                      onChange={e => setName(sanitizeName(e.target.value))}
+                      onDrop={e => e.preventDefault()}
                       placeholder='Enter your full name'
+                      autoComplete='name'
                       required
                     />
                   </div>
@@ -511,11 +543,11 @@ const Login = () => {
                       className={`${inputCls} ${phoneInvalid ? 'border-red-400' : phoneValid ? 'border-green-400' : ''}`}
                       type='tel'
                       value={phone}
-                      onChange={e => {
-                        const v = e.target.value
-                        if (/^[0-9]*$/.test(v) && v.length <= 11) setPhone(v)
-                      }}
+                      maxLength={MAX_PHONE}
+                      onChange={e => setPhone(sanitizePhone(e.target.value))}
+                      onDrop={e => e.preventDefault()}
                       placeholder='09123456789'
+                      autoComplete='tel'
                       required
                     />
                     {phoneInvalid && (
@@ -529,26 +561,34 @@ const Login = () => {
                     <div className='flex-1 group'>
                       <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans block mb-2 group-focus-within:text-blue-600 transition-colors'>
                         Address 1
+                        <span className={counterCls(address.line1.length, MAX_ADDRESS)}>({address.line1.length}/{MAX_ADDRESS})</span>
                       </label>
                       <input
                         className={inputCls}
                         type='text'
                         value={address.line1}
-                        onChange={e => setAddress({ ...address, line1: e.target.value })}
+                        maxLength={MAX_ADDRESS}
+                        onChange={e => setAddress({ ...address, line1: sanitizeAddress(e.target.value) })}
+                        onDrop={e => e.preventDefault()}
                         placeholder='Street, Barangay'
+                        autoComplete='address-line1'
                         required
                       />
                     </div>
                     <div className='flex-1 group'>
                       <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans block mb-2 group-focus-within:text-blue-600 transition-colors'>
                         Address 2
+                        <span className={counterCls(address.line2.length, MAX_ADDRESS)}>({address.line2.length}/{MAX_ADDRESS})</span>
                       </label>
                       <input
                         className={inputCls}
                         type='text'
                         value={address.line2}
-                        onChange={e => setAddress({ ...address, line2: e.target.value })}
+                        maxLength={MAX_ADDRESS}
+                        onChange={e => setAddress({ ...address, line2: sanitizeAddress(e.target.value) })}
+                        onDrop={e => e.preventDefault()}
                         placeholder='City, Province'
+                        autoComplete='address-line2'
                         required
                       />
                     </div>
@@ -559,13 +599,19 @@ const Login = () => {
               <div className='group'>
                 <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans block mb-2 group-focus-within:text-blue-600 transition-colors'>
                   Email address
+                  {isSignUp && (
+                    <span className={counterCls(email.length, MAX_EMAIL)}>({email.length}/{MAX_EMAIL})</span>
+                  )}
                 </label>
                 <input
                   className={inputCls}
                   type='email'
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  maxLength={MAX_EMAIL}
+                  onChange={e => setEmail(sanitizeEmail(e.target.value))}
+                  onDrop={e => e.preventDefault()}
                   placeholder='you@example.com'
+                  autoComplete='email'
                   required
                 />
               </div>
@@ -574,6 +620,9 @@ const Login = () => {
                 <div className='flex justify-between items-center mb-2'>
                   <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans group-focus-within:text-blue-600 transition-colors'>
                     Password
+                    {isSignUp && (
+                      <span className={counterCls(password.length, MAX_PASSWORD)}>({password.length}/{MAX_PASSWORD})</span>
+                    )}
                   </label>
                   {!isSignUp && (
                     <Link
@@ -587,8 +636,9 @@ const Login = () => {
                 <PasswordInput
                   className={`${inputCls} ${isSignUp && passShort ? 'border-red-400' : ''}`}
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={e => setPassword(sanitizePassword(e.target.value))}
                   placeholder={isSignUp ? 'Minimum 8 characters' : 'Enter your password'}
+                  maxLength={MAX_PASSWORD}
                   required
                 />
                 {isSignUp && passShort && (
@@ -602,12 +652,14 @@ const Login = () => {
                 <div className='group'>
                   <label className='text-[10px] uppercase tracking-[0.3em] text-slate-500 font-sans block mb-2 group-focus-within:text-blue-600 transition-colors'>
                     Confirm password
+                    <span className={counterCls(confirmPass.length, MAX_PASSWORD)}>({confirmPass.length}/{MAX_PASSWORD})</span>
                   </label>
                   <PasswordInput
                     className={`${inputCls} ${passMismatch ? 'border-red-400' : passMatch ? 'border-green-400' : ''}`}
                     value={confirmPass}
-                    onChange={e => setConfirmPass(e.target.value)}
+                    onChange={e => setConfirmPass(sanitizePassword(e.target.value))}
                     placeholder='Repeat your password'
+                    maxLength={MAX_PASSWORD}
                     required
                   />
                   {passMismatch && (

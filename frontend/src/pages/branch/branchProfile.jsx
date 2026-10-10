@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, useRef } from 'react'
 import { BranchesContext } from '../../context/BranchesContext'
+import { toast } from 'react-toastify'
 
 const SectionLabel = ({ children }) => (
   <p className="uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans mb-2 font-semibold">{children}</p>
@@ -7,12 +8,32 @@ const SectionLabel = ({ children }) => (
 
 const Divider = () => <div className="h-px bg-blue-100 mb-6" />
 
+// ─── Max length constants ────────────────────────────────────────────
+const MAX_ADDRESS     = 100
+const MAX_ABOUT       = 300
+const MAX_PHONE       = 11
+const MAX_IMAGE_MB    = 5
+const MAX_IMAGE_BYTES = MAX_IMAGE_MB * 1024 * 1024
+
+// ─── Image whitelist (photos only) ──────────────────────────────────
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']
+const ALLOWED_IMAGE_EXT   = /\.(jpe?g|png|webp|gif|bmp)$/i
+
+const validateImageFile = (file) => {
+  if (!file) return { ok: false, error: 'No file selected.' }
+  const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type)
+  const extOk  = ALLOWED_IMAGE_EXT.test(file.name || '')
+  if (!typeOk || !extOk) return { ok: false, error: 'Only image files are allowed (JPG, PNG, WEBP, GIF, BMP).' }
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: `Image must be smaller than ${MAX_IMAGE_MB}MB.` }
+  return { ok: true }
+}
+
 // ─── Sanitizers ──────────────────────────────────────────────────────
 // Phone: digits only, max 11
 const sanitizePhone = (v) =>
-  String(v || '').replace(/[^0-9]/g, '').slice(0, 11)
+  String(v || '').replace(/[^0-9]/g, '').slice(0, MAX_PHONE)
 
-// Address: letters, numbers, spaces, comma, period, #, hyphen
+// Address: letters, numbers, spaces, comma, period, #, hyphen — max 100
 const sanitizeAddress = (v) => {
   let s = String(v || '')
   s = s.replace(/[^A-Za-z0-9\s,.#\-]/g, '')
@@ -21,17 +42,17 @@ const sanitizeAddress = (v) => {
   s = s.replace(/\.{2,}/g, '.')
   s = s.replace(/-{2,}/g, '-')
   s = s.replace(/^[\s,.\-#]+/, '')
-  return s
+  return s.slice(0, MAX_ADDRESS)
 }
 
-// About: letters, numbers, spaces, basic punctuation
+// About: letters, numbers, spaces, basic punctuation — max 300
 const sanitizeAbout = (v) => {
   let s = String(v || '')
   s = s.replace(/[^A-Za-z0-9\s.,'&()!?%\-]/g, '')
   s = s.replace(/\s+/g, ' ')
   s = s.replace(/-{2,}/g, '-')
   s = s.replace(/^[\s\-.,!?%]+/, '')
-  return s
+  return s.slice(0, MAX_ABOUT)
 }
 
 // ─── Keydown factories ───────────────────────────────────────────────
@@ -42,35 +63,39 @@ const makePhoneKeyDown = (e) => {
   if (e.key.length === 1 && !/[0-9]/.test(e.key)) e.preventDefault()
 }
 
-const makeAddressKeyDown = (currentValue) => (e) => {
+const makeAddressKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s,.#\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
-const makeAboutKeyDown = (currentValue) => (e) => {
+const makeAboutKeyDown = (currentValue, max) => (e) => {
   const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
   if (allowed.includes(e.key)) return
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s.,'&()!?%\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key)) e.preventDefault()
+  if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
 // ─── BeforeInput factories ───────────────────────────────────────────
-const makeAddressBeforeInput = (currentValue) => (e) => {
+const makeAddressBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9\s,.#\-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
-const makeAboutBeforeInput = (currentValue) => (e) => {
+const makeAboutBeforeInput = (currentValue, max) => (e) => {
   const data = e.data || ''
   if (!data) return
   if (!/^[A-Za-z0-9\s.,'&()!?%\-]+$/.test(data)) { e.preventDefault(); return }
   if (!currentValue && !/^[A-Za-z0-9]/.test(data)) e.preventDefault()
+  if (String(currentValue || '').length + data.length > max) e.preventDefault()
 }
 
 // ─── Paste handler factory ───────────────────────────────────────────
@@ -91,6 +116,7 @@ const BranchProfile = () => {
   const [phone,         setPhone]         = useState('')
   const [imageFile,     setImageFile]     = useState(null)
   const [imagePreview,  setImagePreview]  = useState(null)
+  const [imageError,    setImageError]    = useState('')
   const [saving,        setSaving]        = useState(false)
   const [phoneError,    setPhoneError]    = useState('')
 
@@ -109,13 +135,14 @@ const BranchProfile = () => {
       setPhone(sanitizePhone(branchProfile.phone || ''))
       setImageFile(null)
       setImagePreview(null)
+      setImageError('')
       setPhoneError('')
     }
   }, [branchProfile])
 
-  // ── Phone validation: dapat 11 digits at nagsisimula sa 09 ────────
+  // ── Phone validation ─────────────────────────────────────────────
   const validatePhone = (value) => {
-    if (!value || value.length === 0) return ''          // empty is OK (optional)
+    if (!value || value.length === 0) return ''
     if (!/^\d+$/.test(value)) return 'Phone can only contain numbers'
     if (value.length !== 11) return 'Phone must be 11 digits'
     if (!value.startsWith('09')) return 'Phone must start with 09'
@@ -128,18 +155,36 @@ const BranchProfile = () => {
     setPhoneError(validatePhone(cleaned))
   }
 
+  // ── Image upload with strict validation ──────────────────────────
   const handleImageChange = (e) => {
-    const file = e.target.files[0]
+    const file = e.target.files?.[0]
     if (!file) return
-    if (file.size > 5 * 1024 * 1024) { alert('Image must be under 5MB'); return }
+
+    const check = validateImageFile(file)
+    if (!check.ok) {
+      toast.error(check.error)
+      setImageError(check.error)
+      e.target.value = ''
+      return
+    }
+
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
+    setImageError('')
+  }
+
+  const handleRemoveImage = () => {
+    setImageFile(null)
+    setImagePreview(null)
+    setImageError('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const handleCancel = () => {
     setIsEdit(false)
     setImageFile(null)
     setImagePreview(null)
+    setImageError('')
     setPhoneError('')
     if (branchProfile) {
       setLine1(sanitizeAddress(branchProfile.address?.line1 || ''))
@@ -151,12 +196,22 @@ const BranchProfile = () => {
   }
 
   const handleSave = async () => {
-    // Final phone validation
     const phoneErr = validatePhone(phone)
-    if (phoneErr) {
-      setPhoneError(phoneErr)
+    if (phoneErr) { setPhoneError(phoneErr); return }
+
+    if (line1.length > MAX_ADDRESS || line2.length > MAX_ADDRESS) {
+      toast.error(`Address cannot exceed ${MAX_ADDRESS} characters`)
       return
     }
+    if (about.length > MAX_ABOUT) {
+      toast.error(`About cannot exceed ${MAX_ABOUT} characters`)
+      return
+    }
+    if (imageFile) {
+      const check = validateImageFile(imageFile)
+      if (!check.ok) { toast.error(check.error); return }
+    }
+
     setSaving(true)
     await updateBranchProfile({
       address: JSON.stringify({
@@ -172,6 +227,7 @@ const BranchProfile = () => {
     setIsEdit(false)
     setImageFile(null)
     setImagePreview(null)
+    setImageError('')
     setPhoneError('')
   }
 
@@ -186,6 +242,9 @@ const BranchProfile = () => {
   const displayImage = imagePreview || branchProfile.image
   const inputClass   = "w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white"
   const inputErrorClass = "w-full px-4 py-2.5 border border-red-300 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-red-400 transition-colors bg-white"
+
+  const counterCls = (len, max) =>
+    `normal-case font-normal ml-1 tracking-normal ${len >= max ? 'text-amber-500 font-semibold' : 'text-neutral-300'}`
 
   return (
     <div style={{ fontFamily: "'Georgia', serif" }} className="min-h-screen bg-white">
@@ -217,7 +276,8 @@ const BranchProfile = () => {
           <div className="relative">
             <div className="w-28 h-28 overflow-hidden border-4 border-white/20 flex-shrink-0">
               {displayImage
-                ? <img src={displayImage} alt={branchProfile.name} className="w-full h-full object-cover" />
+                ? <img src={displayImage} alt={branchProfile.name} className="w-full h-full object-cover"
+                    onError={(e) => { e.currentTarget.style.display = 'none' }} />
                 : (
                   <div className="w-full h-full bg-blue-800 flex items-center justify-center">
                     <span className="text-white font-black font-sans text-4xl">
@@ -241,13 +301,29 @@ const BranchProfile = () => {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
                   className="hidden"
                   onChange={handleImageChange}
                 />
               </>
             )}
           </div>
+
+          {/* Image error */}
+          {imageError && isEdit && (
+            <p className="font-sans text-[10px] text-red-300 uppercase tracking-widest text-center">{imageError}</p>
+          )}
+
+          {/* Remove image button */}
+          {isEdit && imagePreview && (
+            <button
+              type="button"
+              onClick={handleRemoveImage}
+              className="font-sans text-[10px] text-red-300 hover:text-red-100 uppercase tracking-[0.2em] font-bold transition-colors"
+            >
+              Remove new photo
+            </button>
+          )}
 
           {/* Identity */}
           <div className="text-center mt-2">
@@ -300,7 +376,7 @@ const BranchProfile = () => {
                   onDrop={e => e.preventDefault()}
                   placeholder="e.g. 09171234567"
                   autoComplete="off"
-                  maxLength={11}
+                  maxLength={MAX_PHONE}
                   className={phoneError ? inputErrorClass : inputClass}
                 />
                 {phoneError && (
@@ -314,13 +390,17 @@ const BranchProfile = () => {
 
           {/* About */}
           <div className="mb-8">
-            <SectionLabel>About</SectionLabel>
+            <SectionLabel>
+              About
+              {isEdit && <span className={counterCls(about.length, MAX_ABOUT)}>({about.length}/{MAX_ABOUT})</span>}
+            </SectionLabel>
             <Divider />
             {isEdit
               ? <textarea value={about}
+                  maxLength={MAX_ABOUT}
                   onChange={e => setAbout(sanitizeAbout(e.target.value))}
-                  onKeyDown={makeAboutKeyDown(about)}
-                  onBeforeInput={makeAboutBeforeInput(about)}
+                  onKeyDown={makeAboutKeyDown(about, MAX_ABOUT)}
+                  onBeforeInput={makeAboutBeforeInput(about, MAX_ABOUT)}
                   onPaste={makePasteHandler(sanitizeAbout, setAbout)}
                   onDrop={e => e.preventDefault()}
                   rows={4} placeholder="Tell customers about your branch..."
@@ -337,23 +417,31 @@ const BranchProfile = () => {
             {isEdit ? (
               <div className="flex flex-col gap-2">
                 <input value={line1}
+                  maxLength={MAX_ADDRESS}
                   onChange={e => setLine1(sanitizeAddress(e.target.value))}
-                  onKeyDown={makeAddressKeyDown(line1)}
-                  onBeforeInput={makeAddressBeforeInput(line1)}
+                  onKeyDown={makeAddressKeyDown(line1, MAX_ADDRESS)}
+                  onBeforeInput={makeAddressBeforeInput(line1, MAX_ADDRESS)}
                   onPaste={makePasteHandler(sanitizeAddress, setLine1)}
                   onDrop={e => e.preventDefault()}
                   placeholder="Street / Barangay"
                   autoComplete="off"
                   className={inputClass} />
+                <div className="flex justify-end -mt-1">
+                  <p className={counterCls(line1.length, MAX_ADDRESS)}>({line1.length}/{MAX_ADDRESS})</p>
+                </div>
                 <input value={line2}
+                  maxLength={MAX_ADDRESS}
                   onChange={e => setLine2(sanitizeAddress(e.target.value))}
-                  onKeyDown={makeAddressKeyDown(line2)}
-                  onBeforeInput={makeAddressBeforeInput(line2)}
+                  onKeyDown={makeAddressKeyDown(line2, MAX_ADDRESS)}
+                  onBeforeInput={makeAddressBeforeInput(line2, MAX_ADDRESS)}
                   onPaste={makePasteHandler(sanitizeAddress, setLine2)}
                   onDrop={e => e.preventDefault()}
                   placeholder="City / Province"
                   autoComplete="off"
                   className={inputClass} />
+                <div className="flex justify-end -mt-1">
+                  <p className={counterCls(line2.length, MAX_ADDRESS)}>({line2.length}/{MAX_ADDRESS})</p>
+                </div>
               </div>
             ) : (
               <p className="font-sans text-sm font-semibold text-neutral-700">

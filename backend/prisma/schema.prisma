@@ -12,6 +12,11 @@ enum FulfillmentMethod {
   DELIVERY
 }
 
+enum IntakeMethod {
+  RIDER_PICKUP
+  SELF_DROPOFF
+}
+
 enum StaffRole {
   BRANCH_ADMIN
   STAFF
@@ -122,6 +127,7 @@ model Appointment {
   pickupAddress          Json?
   deliveryAddress        Json?
   fulfillmentMethod      FulfillmentMethod         @default(DELIVERY)
+  intakeMethod           IntakeMethod              @default(RIDER_PICKUP)
   deliveryStatus         String                    @default("pending_approval")
   cancelled              Boolean                   @default(false)
   isCompleted            Boolean                   @default(false)

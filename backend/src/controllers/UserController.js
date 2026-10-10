@@ -55,9 +55,10 @@ const bookAppointment = asyncHandler(async (req, res) => {
   const {
     branchId, slotDate, slotTime,
     services, addOns,
-    specialInstructions, pickupAddress, deliveryAddress,
-    promoCode, preferredPaymentMethod,
-  } = req.body
+      specialInstructions, pickupAddress, deliveryAddress,
+      promoCode, preferredPaymentMethod,
+      intakeMethod, fulfillmentMethod,
+    } = req.body
 
   const user  = await userService.getProfile(req.user.id)
   const actor = { userId: user._id, name: user.name, role: 'client' }
@@ -72,8 +73,10 @@ const bookAppointment = asyncHandler(async (req, res) => {
       specialInstructions,
       pickupAddress,
       deliveryAddress,
-      preferredPaymentMethod: preferredPaymentMethod || 'cash',
-    },
+        preferredPaymentMethod: preferredPaymentMethod || 'cash',
+        intakeMethod: intakeMethod || 'RIDER_PICKUP',
+        fulfillmentMethod: fulfillmentMethod || 'DELIVERY',
+      },
     promoCode || null,
     addOns    || [],
     actor

@@ -11,7 +11,10 @@ const clip = { clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%
 const clipModal = { clipPath: 'polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)' }
 const headerBg = { background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb' }
 
-const MAX_QUANTITY = 999999
+// ── Limits ──────────────────────────────────────────────────────────────
+const MAX_QUANTITY       = 5000    // 4 digits max — capped at 5,000
+const MAX_THRESHOLD      = 999     // 3 digits max — low stock threshold
+const DEFAULT_THRESHOLD  = 100     // Default "low stock at 100 or below"
 
 // ─── Sanitizer: whole numbers only, no minus/special/decimal ────────────────
 const sanitizeInt = (v) =>
@@ -108,7 +111,10 @@ const AdminInventory = () => {
 
   // ── Modal helpers ─────────────────────────────────────────────────────────
   const openAdd = () => {
-    setProductId(''); setQuantity(''); setLowStockThreshold(''); setErrors({})
+    setProductId('')
+    setQuantity('')
+    setLowStockThreshold(String(DEFAULT_THRESHOLD))
+    setErrors({})
     setModal({ mode: 'set' })
     setShowInactive(false)
   }
@@ -116,7 +122,7 @@ const AdminInventory = () => {
   const openSet = (item) => {
     setProductId((item.productId ?? item.product?.id)?.toString())
     setQuantity(sanitizeInt(item.quantity))
-    setLowStockThreshold(item.lowStockThreshold != null ? sanitizeInt(item.lowStockThreshold) : '')
+    setLowStockThreshold(item.lowStockThreshold != null ? sanitizeInt(item.lowStockThreshold) : String(DEFAULT_THRESHOLD))
     setErrors({})
     setModal({ mode: 'set', item })
   }
@@ -130,26 +136,43 @@ const AdminInventory = () => {
 
   const closeModal = () => setModal(null)
 
-  // ── Input handlers (numbers only) ────────────────────────────────────────
-  const makeIntKeyDownHandler = (currentValue) => (e) => {
+  // ── Input handlers (whole numbers only, with max enforcement) ────────────
+  const makeIntKeyDownHandler = (currentValue, max) => (e) => {
     const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
     if (allowed.includes(e.key)) return
     if (e.ctrlKey || e.metaKey) return
-    if (e.key.length === 1 && !/[0-9]/.test(e.key)) e.preventDefault()
-    if (
-      e.key.length === 1 &&
-      currentValue === '0' &&
-      e.key !== '0'
-    ) {
-      return
+    if (e.key.length === 1 && !/[0-9]/.test(e.key)) { e.preventDefault(); return }
+
+    if (e.key.length === 1) {
+      const current = String(currentValue ?? '')
+      // Block leading zero unless the whole current value is "0"
+      if (current === '0') { e.preventDefault(); return }
+      // Block if the resulting number would exceed max
+      const next = (current + e.key).replace(/^0+(?=\d)/, '')
+      if (Number(next) > max) { e.preventDefault(); return }
     }
   }
 
-  const makeIntPasteHandler = (setter) => (e) => {
+  const makeIntPasteHandler = (setter, max) => (e) => {
     e.preventDefault()
     const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
-    const clean = sanitizeInt(pasted)
+    let clean = sanitizeInt(pasted).replace(/^0+(?=\d)/, '')
+    if (clean !== '' && Number(clean) > max) clean = String(max)
     setter(clean)
+  }
+
+  const makeIntChangeHandler = (setter, max, errorField, setErrors) => (e) => {
+    let clean = sanitizeInt(e.target.value).replace(/^0+(?=\d)/, '')
+    if (clean !== '' && Number(clean) > max) clean = String(max)
+    setter(clean)
+    if (errorField && setErrors) {
+      setErrors(prev => {
+        if (!prev[errorField]) return prev
+        const next = { ...prev }
+        delete next[errorField]
+        return next
+      })
+    }
   }
 
   // ── Submit: set stock ────────────────────────────────────────────────────
@@ -163,14 +186,14 @@ const AdminInventory = () => {
     else if (!/^\d+$/.test(qtyStr))
       errs.quantity = 'Quantity must be a whole number (no decimals, no special characters).'
     else if (Number(qtyStr) > MAX_QUANTITY)
-      errs.quantity = `Quantity is too large (max ${MAX_QUANTITY.toLocaleString()}).`
+      errs.quantity = `Quantity must not exceed ${MAX_QUANTITY.toLocaleString()}.`
 
     const thresholdStr = String(lowStockThreshold).trim()
     if (thresholdStr !== '') {
       if (!/^\d+$/.test(thresholdStr))
         errs.lowStockThreshold = 'Low stock threshold must be a whole number.'
-      else if (Number(thresholdStr) > MAX_QUANTITY)
-        errs.lowStockThreshold = `Threshold is too large (max ${MAX_QUANTITY.toLocaleString()}).`
+      else if (Number(thresholdStr) > MAX_THRESHOLD)
+        errs.lowStockThreshold = `Threshold must not exceed ${MAX_THRESHOLD.toLocaleString()}.`
     }
 
     if (Object.keys(errs).length) return setErrors(errs)
@@ -210,7 +233,7 @@ const AdminInventory = () => {
     else if (Number(qtyStr) <= 0)
       errs.addQuantity = 'Add quantity must be greater than 0.'
     else if (Number(qtyStr) > MAX_QUANTITY)
-      errs.addQuantity = `Add quantity is too large (max ${MAX_QUANTITY.toLocaleString()}).`
+      errs.addQuantity = `Add quantity must not exceed ${MAX_QUANTITY.toLocaleString()}.`
 
     if (Object.keys(errs).length) return setErrors(errs)
 
@@ -298,18 +321,6 @@ const AdminInventory = () => {
 
         {/* Branch selector + search */}
         <div className='bg-white border border-blue-100 px-5 py-4 mb-4 flex flex-wrap gap-3 items-center'>
-          {/* Single-branch: branch dropdown hidden
-          <select
-            value={selectedBranch}
-            onChange={e => setSelectedBranch(e.target.value)}
-            className='px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 focus:outline-none focus:border-blue-400 transition-colors bg-white'
-          >
-            {!branches?.length && <option value=''>Loading branches...</option>}
-            {branches?.map(b => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-          */}
 
           <div className='relative flex-1 min-w-[200px]'>
             <svg className='absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-neutral-300 pointer-events-none'
@@ -373,17 +384,14 @@ const AdminInventory = () => {
                   <div key={item.productId ?? item.product?.id}
                     className='grid grid-cols-[0.3fr_2fr_1fr_1fr_1.2fr_1.8fr] items-center hover:bg-blue-50 transition-colors'>
 
-                    {/* Number */}
                     <div className='px-3 py-4 border-r border-neutral-200 flex justify-center'>
                       <span className='font-sans font-bold text-sm text-neutral-500'>{index + 1}</span>
                     </div>
 
-                    {/* Product */}
                     <div className='px-4 py-4 border-r border-neutral-200'>
                       <p className='font-sans font-semibold text-sm text-neutral-700 truncate'>{item.product?.name || '—'}</p>
                     </div>
 
-                    {/* Quantity */}
                     <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
                       <span className={`font-sans font-black text-sm ${isLow ? 'text-red-500' : 'text-blue-600'}`}>
                         {item.quantity}
@@ -391,12 +399,10 @@ const AdminInventory = () => {
                       </span>
                     </div>
 
-                    {/* Low Stock At */}
                     <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
                       <span className='font-sans text-sm text-neutral-500'>{item.lowStockThreshold ?? '—'}</span>
                     </div>
 
-                    {/* Last Updated By */}
                     <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
                       <span className='font-sans text-xs text-neutral-400 text-center'>
                         {item.lastUpdatedBy
@@ -405,7 +411,6 @@ const AdminInventory = () => {
                       </span>
                     </div>
 
-                    {/* Actions */}
                     <div className='flex items-center justify-center gap-3 px-4 py-4'>
                       <button onClick={() => openRestock(item)}
                         className='font-sans text-xs font-bold uppercase tracking-[0.15em] text-blue-600 hover:text-blue-800 transition-colors whitespace-nowrap'>
@@ -432,8 +437,8 @@ const AdminInventory = () => {
       {/* Modal */}
       {modal && (
         <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4'>
-          <div className='bg-white w-full max-w-md' style={clipModal}>
-            <div className='px-6 py-5' style={headerBg}>
+          <div className='bg-white w-full max-w-md max-h-[90vh] overflow-y-auto' style={clipModal}>
+            <div className='px-6 py-5 sticky top-0 z-10' style={headerBg}>
               <div className='flex items-center justify-between'>
                 <div>
                   <p className='uppercase tracking-[0.35em] text-[10px] text-blue-200 font-sans font-semibold mb-0.5'>
@@ -487,17 +492,18 @@ const AdminInventory = () => {
                 <div>
                   <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                     Add Quantity <span className='text-red-400 normal-case'>*</span>
+                    <span className='text-neutral-300 normal-case tracking-normal ml-1 font-normal'>
+                      — max {MAX_QUANTITY.toLocaleString()}
+                    </span>
                   </label>
                   <input
                     type='text'
                     inputMode='numeric'
                     value={addQuantity}
-                    onKeyDown={makeIntKeyDownHandler(addQuantity)}
-                    onChange={e => {
-                      setAddQuantity(sanitizeInt(e.target.value))
-                      if (errors.addQuantity) setErrors(prev => { const e = { ...prev }; delete e.addQuantity; return e })
-                    }}
-                    onPaste={makeIntPasteHandler(setAddQuantity)}
+                    maxLength={4}
+                    onKeyDown={makeIntKeyDownHandler(addQuantity, MAX_QUANTITY)}
+                    onChange={makeIntChangeHandler(setAddQuantity, MAX_QUANTITY, 'addQuantity', setErrors)}
+                    onPaste={makeIntPasteHandler(setAddQuantity, MAX_QUANTITY)}
                     onDrop={e => e.preventDefault()}
                     placeholder='e.g. 10'
                     autoComplete='off'
@@ -510,17 +516,18 @@ const AdminInventory = () => {
                   <div>
                     <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                       Quantity <span className='text-red-400 normal-case'>*</span>
+                      <span className='text-neutral-300 normal-case tracking-normal ml-1 font-normal'>
+                        — max {MAX_QUANTITY.toLocaleString()}
+                      </span>
                     </label>
                     <input
                       type='text'
                       inputMode='numeric'
                       value={quantity}
-                      onKeyDown={makeIntKeyDownHandler(quantity)}
-                      onChange={e => {
-                        setQuantity(sanitizeInt(e.target.value))
-                        if (errors.quantity) setErrors(prev => { const e = { ...prev }; delete e.quantity; return e })
-                      }}
-                      onPaste={makeIntPasteHandler(setQuantity)}
+                      maxLength={4}
+                      onKeyDown={makeIntKeyDownHandler(quantity, MAX_QUANTITY)}
+                      onChange={makeIntChangeHandler(setQuantity, MAX_QUANTITY, 'quantity', setErrors)}
+                      onPaste={makeIntPasteHandler(setQuantity, MAX_QUANTITY)}
                       onDrop={e => e.preventDefault()}
                       placeholder='e.g. 20'
                       autoComplete='off'
@@ -531,23 +538,27 @@ const AdminInventory = () => {
                   <div>
                     <label className='font-sans text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 block mb-1.5'>
                       Low Stock Threshold <span className='normal-case font-normal text-neutral-300'>(optional)</span>
+                      <span className='text-neutral-300 normal-case tracking-normal ml-1 font-normal'>
+                        — max {MAX_THRESHOLD}
+                      </span>
                     </label>
                     <input
                       type='text'
                       inputMode='numeric'
                       value={lowStockThreshold}
-                      onKeyDown={makeIntKeyDownHandler(lowStockThreshold)}
-                      onChange={e => {
-                        setLowStockThreshold(sanitizeInt(e.target.value))
-                        if (errors.lowStockThreshold) setErrors(prev => { const e = { ...prev }; delete e.lowStockThreshold; return e })
-                      }}
-                      onPaste={makeIntPasteHandler(setLowStockThreshold)}
+                      maxLength={3}
+                      onKeyDown={makeIntKeyDownHandler(lowStockThreshold, MAX_THRESHOLD)}
+                      onChange={makeIntChangeHandler(setLowStockThreshold, MAX_THRESHOLD, 'lowStockThreshold', setErrors)}
+                      onPaste={makeIntPasteHandler(setLowStockThreshold, MAX_THRESHOLD)}
                       onDrop={e => e.preventDefault()}
-                      placeholder='e.g. 5'
+                      placeholder='e.g. 100'
                       autoComplete='off'
                       className={inputCls('lowStockThreshold')}
                     />
                     {errors.lowStockThreshold && <p className='font-sans text-[11px] text-red-500 mt-1'>{errors.lowStockThreshold}</p>}
+                    <p className='font-sans text-[10px] text-neutral-400 mt-1'>
+                      Kapag bumaba sa {lowStockThreshold || DEFAULT_THRESHOLD} pababa ang stock, mag-trigger ang low stock alert.
+                    </p>
                   </div>
                 </>
               )}

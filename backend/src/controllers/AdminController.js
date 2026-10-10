@@ -507,6 +507,27 @@ const deleteBranchAdmin = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, {}, 'Branch deleted successfully'))
 })
 
+const changeAdminPassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body
+  if (!currentPassword || !newPassword)
+    throw new ApiError(400, 'Current and new password are required')
+  if (newPassword.length < 8)
+    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (newPassword === currentPassword)
+    throw new ApiError(400, 'New password must be different from the current password')
+
+  const admin = await AdminRepository.findById(req.user.id)
+  if (!admin) throw new ApiError(404, 'Admin account not found')
+
+  const isMatch = await bcrypt.compare(currentPassword, admin.password)
+  if (!isMatch) throw new ApiError(400, 'Current password is incorrect')
+
+  const hashedPassword = await bcrypt.hash(newPassword, 10)
+  await AdminRepository.updateById(admin.id, { password: hashedPassword })
+
+  res.json(new ApiResponse(200, {}, 'Password changed successfully'))
+})
+
 const resetBranchPassword = asyncHandler(async (req, res) => {
   const { newPassword } = req.body
   if (!newPassword || newPassword.length < 8)
@@ -624,7 +645,7 @@ export {
 
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
 
-  toggleBranchStatus, deleteBranchAdmin, resetBranchPassword,
+    toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, 
   addStaffAdmin, getStaffByBranchAdmin, deleteStaffAdmin,
 
   getAllExtraServices, getExtraServiceById, addExtraService,

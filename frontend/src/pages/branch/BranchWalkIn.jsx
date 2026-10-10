@@ -152,6 +152,8 @@ const AddressPicker = ({ value, onSelect }) => {
         acEl.style.width = '100%'
         boxRef.current.appendChild(acEl)
 
+
+
         const handleSelect = async (e) => {
           try {
             const place = e.placePrediction ? e.placePrediction.toPlace() : e.place
@@ -187,6 +189,7 @@ const AddressPicker = ({ value, onSelect }) => {
     init()
     return () => {
       cancelled = true
+  
       if (acEl && acEl.parentNode) acEl.parentNode.removeChild(acEl)
     }
   }, [])
