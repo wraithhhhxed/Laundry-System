@@ -148,10 +148,6 @@ const AmountDisplay = ({ item, currencySymbol }) => {
 
 const RESCHEDULE_SLOTS = [
   '08:00', '10:00', '12:00', '14:00', '16:00',
-  // Late afternoon — 10-minute intervals
-  '16:10', '16:20', '16:30', '16:40', '16:50',
-  '17:00', '17:10', '17:20', '17:30', '17:40', '17:50',
-  '18:00', 
 ]
 const RESCHEDULE_MAX_DAYS = 7
 
