@@ -9,6 +9,7 @@ import {
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
+import { BRAND_NAME } from '../../brand'
 
 const PRIMARY    = '#2563eb'
 const BAR_COLORS = ['#2563eb','#3b82f6','#60a5fa','#93bbfc','#1d4ed8','#1e40af']
@@ -158,7 +159,7 @@ const Dashboard = () => {
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(18)
-    doc.text('SELFIE WASH', 14, 14)
+doc.text(BRAND_NAME.toUpperCase(), 14, 14)
     doc.setFontSize(9)
     doc.setFont('helvetica', 'normal')
     doc.text('Dashboard Report', 14, 21)
@@ -253,7 +254,7 @@ const Dashboard = () => {
       })
     }
 
-    doc.save(`SelfieWash-Dashboard-${now.toISOString().slice(0, 10)}.pdf`)
+doc.save(`${BRAND_NAME.replace(/\s+/g, '')}-Dashboard-${now.toISOString().slice(0, 10)}.pdf`)
   }
 
   // ─── EXCEL EXPORT ────────────────────────────────────────────────
@@ -263,7 +264,7 @@ const Dashboard = () => {
 
     // Summary sheet
     const summarySheet = XLSX.utils.aoa_to_sheet([
-      ['SELFIE WASH — Dashboard Report'],
+      [`${BRAND_NAME.toUpperCase()} — Dashboard Report`],
       ['Generated', now.toLocaleString('en-PH')],
       [],
       ['Metric', 'Value'],
@@ -315,7 +316,7 @@ const Dashboard = () => {
       XLSX.utils.book_append_sheet(wb, ws, 'Latest Appointments')
     }
 
-    XLSX.writeFile(wb, `SelfieWash-Dashboard-${now.toISOString().slice(0, 10)}.xlsx`)
+   XLSX.writeFile(wb, `${BRAND_NAME.replace(/\s+/g, '')}-Dashboard-${now.toISOString().slice(0, 10)}.xlsx`)
   }
 
   return (

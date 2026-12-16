@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import React, { useState, useEffect, useRef, useContext } from 'react'
 import { AppContext } from '../context/AppContext'
 import NotificationBell from './NotificationBell'
+import { BRAND_NAME } from '../brand'
 
 const Navbar = () => {
   const navigate = useNavigate()
@@ -116,7 +117,7 @@ const Navbar = () => {
             <img
               className='w-12 cursor-pointer hover:scale-105 transition-transform'
               src={assets.logo}
-              alt='Selfie Wash'
+              alt={BRAND_NAME}
               onClick={() => { navigate('/'); window.scrollTo(0, 0) }}
             />
           </div>

@@ -3,10 +3,11 @@ import { BranchesContext } from '../../context/BranchesContext'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import jsPDF from 'jspdf'
+import { BRAND_NAME } from '../../brand'
 import autoTable from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
 
-const BRAND      = 'Selfie Wash Laundry'
+const BRAND      = BRAND_NAME
 const authHeader = (token) => ({ Authorization: `Bearer ${token}` })
 
 const fmt = (n) =>

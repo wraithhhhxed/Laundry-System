@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { assets } from '../assets/assets'
+import { BRAND_NAME } from '../brand'
 
 // --- CONSTANTS ---
-const STORY_PARA1 = "Selfie Wash Laundry began in Pasay in 2010, founded by a couple who worked as property managers in their building. Their journey started with a simple observation: residents frequently complained about the unreliable laundry shop on the premises and turned to them for help. When the laundry shop closed in 2009, they saw an opportunity to provide the dependable service the community needed."
+const STORY_PARA1 = `${BRAND_NAME} is a web-based laundry appointment and management system. It helps laundry businesses take online appointments, track laundry orders, process payments, and manage their branches, staff, inventory, and sales in one place.`
 
-const STORY_PARA2 = "Eager to deliver quality care, they studied and trained in laundry operations and fabric care. Their first traditional full-service laundry shop opened in 2010. By 2015, they embraced innovation, pivoting to a self-service model. In 2020, Selfie Wash evolved into a hybrid laundry model, blending full and self-service options for ultimate convenience."
+const STORY_PARA2 = "The system was developed by BSIT students of The Fisher Valley College Inc. in Hagonoy, Taguig City as a thesis project, based on observation and data gathering from laundry businesses in Taguig City."
 
-const STORY_PARA3 = "In 2024, the wife-owner pursued a Master's in Entrepreneurship at the Asian Institute of Management, making Selfie Wash her capstone project. Today, they remain committed to growth and excellence, striving to become the fastest-growing and most reliable laundry chain in the Philippines."
+const STORY_PARA3 = "Each business sets up its own services, rates, promos, branches, and staff accounts, and then uses the same booking, order, payment, and reporting workflow."
 
 const MISSION_TEXT = "Simplify lives and empower our customers by providing ultimate laundry convenience, and meticulous attention to detail, while delivering unparalleled value and innovation in laundry care."
 
@@ -161,11 +162,11 @@ const About = () => {
             />
 
             <span className="uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans relative z-10">
-              About Selfie Wash
+              About {BRAND_NAME}
             </span>
 
             <div className="font-sans text-sm md:text-base leading-relaxed relative z-10 flex flex-col gap-3 text-white/90">
-              <p>At Selfie Wash, laundry is our passion. We go beyond wash-dry-fold to offer complete laundry and fabric care, including full service, self-service, Eco-Safe Drycleaning, and Vapor-Ozone cleaning for delicate items like shoes and bags. Our meticulous attention to detail and tiered services fit every budget, making premium care accessible. With continuous innovation, we provide expert solutions while focusing on your convenience—so you can live worry-free.</p>
+              <p>{BRAND_NAME} brings the whole laundry workflow online: booking, weighing, machine assignment, payment, pickup or delivery, and receipts. Customers can follow the status of their laundry orders, while owners and staff manage appointments, inventory, and sales reports from one system.</p>
             </div>
           </div>
         </div>
@@ -269,7 +270,7 @@ const About = () => {
               allowFullScreen=""
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-              title={`Selfie Wash - ${mapBranch.name}`}
+              title={`${BRAND_NAME} - ${mapBranch.name}`}
             />
           </div>
 

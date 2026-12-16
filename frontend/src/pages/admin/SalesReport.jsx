@@ -4,6 +4,7 @@ import { toast } from 'react-toastify'
 import axios from 'axios'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { BRAND_NAME } from '../../brand'
 import ExcelJS from 'exceljs'
 
 const peso = (n) =>
@@ -145,12 +146,12 @@ const SalesReport = () => {
       const addPageDecor = () => {
         doc.setFillColor(...BLUE); doc.rect(0, 0, W, 18, 'F')
         doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...WHITE)
-        doc.text('Selfie Wash Laundry', 14, 11)
+        doc.text(BRAND_NAME, 14, 11)
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8)
         doc.text('Sales Report', W - 14, 11, { align: 'right' })
         doc.setFillColor(...BLIGHT); doc.rect(0, 287, W, 10, 'F')
         doc.setFontSize(7); doc.setTextColor(...GRAY)
-        doc.text('Selfie Wash Laundry  •  Confidential', 14, 293)
+        doc.text(BRAND_NAME + '  •  Confidential', 14, 293)
         doc.text('Page ' + doc.internal.getCurrentPageInfo().pageNumber, W - 14, 293, { align: 'right' })
       }
       addPageDecor()
@@ -238,7 +239,7 @@ const SalesReport = () => {
       }
 
       // Download instead of opening in new tab
-      const filename = `selfie-wash-sales-${Date.now()}.pdf`
+      const filename = `${BRAND_NAME.replace(/\s+/g, '-').toLowerCase()}-sales-${Date.now()}.pdf`
       doc.save(filename)
       toast.success('PDF downloaded')
     } catch (e) {
@@ -268,7 +269,7 @@ const SalesReport = () => {
       if (report.kgRevenue) addSection('KG REVENUE', ['total_kg_revenue','total_kg','avg_kg_charge'], [[report.kgRevenue.totalKgRevenue, report.kgRevenue.totalKg, report.kgRevenue.avgKgPrice]])
       if (report.promos?.length) addSection('PROMO CODES', ['code','type','value','times_used','total_discount','total_final'], report.promos.map(r => [r.id, r.discountType, r.discountValue, r.timesUsed, r.totalDiscount, r.totalFinal]))
       const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.csv`
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${BRAND_NAME.replace(/\s+/g, '-').toLowerCase()}-sales-${Date.now()}.csv`
       document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(a.href)
       toast.success('CSV downloaded')
     } catch (e) {
@@ -283,12 +284,12 @@ const SalesReport = () => {
     setExcelLoading(true)
     try {
       const BLUE = 'FF2563EB'; const BLIGHT = 'FFDBEAFE'; const WHITE = 'FFFFFFFF'; const DARK = 'FF1E1E32'; const GRAY = 'FF787890'
-      const wb = new ExcelJS.Workbook(); wb.creator = 'Selfie Wash Laundry'; wb.created = new Date()
+      const wb = new ExcelJS.Workbook(); wb.creator = BRAND_NAME; wb.created = new Date()
       const label = periodLabel()
       const addSheet = (name, headers, rows) => {
         const ws = wb.addWorksheet(name)
         ws.mergeCells('A1', String.fromCharCode(64 + headers.length) + '1')
-        const tc = ws.getCell('A1'); tc.value = 'Selfie Wash Laundry — Sales Report'
+        const tc = ws.getCell('A1'); tc.value = BRAND_NAME + ' — Sales Report'
         tc.font = { name: 'Calibri', size: 14, bold: true, color: { argb: WHITE } }
         tc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BLUE } }
         tc.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 28
@@ -331,7 +332,7 @@ const SalesReport = () => {
       if (report.summary?.length) addSheet('Period Summary', ['Period','Orders','Gross','Discount','VAT','Final'], report.summary.map(r => [buildPeriodLabel(r), r.count, peso(r.grossTotal), peso(r.totalDiscount), peso(r.vatAmount), peso(r.finalAmount)]))
       const buffer = await wb.xlsx.writeBuffer()
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `selfie-wash-sales-${Date.now()}.xlsx`
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${BRAND_NAME.replace(/\s+/g, '-').toLowerCase()}-sales-${Date.now()}.xlsx`
       document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(a.href)
       toast.success('Excel downloaded')
     } catch (e) {
@@ -416,7 +417,7 @@ const SalesReport = () => {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Selfie Wash — Sales Report</title>
+  <title>${BRAND_NAME} — Sales Report</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -507,7 +508,7 @@ const SalesReport = () => {
   </style>
 </head>
 <body>
-  <h1>SELFIE WASH — Sales Report</h1>
+  <h1>${BRAND_NAME.toUpperCase()} — Sales Report</h1>
   <p class="sub">Period: ${label} · Generated: ${genDate}</p>
 
   ${summaryRows.length ? `
@@ -545,7 +546,7 @@ const SalesReport = () => {
     ${table(['Period', 'Orders', 'Gross', 'Discount', 'VAT', 'Final'], summaryPeriodRows, 1)}` : ''}
 
   <div class="footer">
-    Selfie Wash Laundry · Confidential · This is a system-generated report.
+    ${BRAND_NAME} · Confidential · This is a system-generated report.
   </div>
 
   <script>

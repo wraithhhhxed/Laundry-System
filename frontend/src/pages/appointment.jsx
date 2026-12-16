@@ -4,6 +4,7 @@ import { AppContext } from '../context/AppContext'
 import RelatedBranches from '../components/RelatedBranches'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import { BRAND_NAME } from '../brand'
 
 const STEPS = ['Service', 'Weight & Details', 'Add-ons', 'Schedule & Confirm']
 
@@ -689,7 +690,7 @@ const Appointment = () => {
           <div className='flex-1 bg-blue-600 px-8 md:px-12 py-10 flex flex-col justify-center gap-4 relative overflow-hidden'>
             <div className='absolute top-0 left-0 w-full h-full pointer-events-none'
               style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%)' }} />
-            <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans relative z-10'>Selfie Wash</span>
+            <span className='uppercase tracking-[0.35em] text-[10px] text-white/40 font-sans relative z-10'>{BRAND_NAME}</span>
             <h1 className='leading-none text-white relative z-10'
               style={{ fontSize: 'clamp(28px, 4vw, 52px)', fontWeight: 700, letterSpacing: '-0.03em' }}>
               {branchInfo.name}

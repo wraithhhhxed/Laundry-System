@@ -2,6 +2,7 @@ import React, { useContext, useState, useEffect, useRef } from 'react'
 import { AppContext } from '../context/AppContext'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import { LOYALTY_NAME, BAG_PRIZE_NAME } from '../brand'
 import { assets } from '../assets/assets'
 
 // ─── Max length constants ────────────────────────────────────────────
@@ -476,7 +477,7 @@ const MyProfiles = () => {
             <section>
               <div className='flex items-center gap-4 mb-6'>
                 <span className='uppercase tracking-[0.3em] text-[10px] text-blue-500 font-sans font-black whitespace-nowrap'>
-                  SOAK-I card
+                  {LOYALTY_NAME}
                 </span>
                 <div className='h-px bg-blue-50 w-full' />
               </div>
@@ -543,7 +544,7 @@ const MyProfiles = () => {
                         Lucky Wheel Prize
                       </p>
                       <p className='font-sans text-sm font-bold text-neutral-800'>
-                        {heldPrize.prizeType === 'FREE_BAG' && 'You claimed a Free Selfie Wash Laundry Bag. Book an appointment to get it.'}
+{heldPrize.prizeType === 'FREE_BAG' && `You claimed a ${BAG_PRIZE_NAME}. Book an appointment to get it.`}
                         {heldPrize.prizeType === 'FREE_DISCOUNT' && '₱50 OFF will be applied to your next order.'}
                         {heldPrize.prizeType === 'FREE_SERVICE' && `You claimed a free ${heldPrize.selectedValue || 'service'}. Choose it when you book and it will be free.`}
                       </p>

@@ -71,7 +71,7 @@ const AdminLogin = () => {
               required
               value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder='admin@selfiewash.com'
+              placeholder='admin@example.com'
               className='w-full px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border--400 transition-colors'
             />
           </div>

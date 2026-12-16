@@ -1,6 +1,7 @@
 import React from 'react'
 import { assets } from '../assets/assets'
 import { useNavigate } from 'react-router-dom'
+import { BRAND_NAME } from '../brand' 
 
 const Footer = () => {
   const navigate = useNavigate()
@@ -19,7 +20,7 @@ const Footer = () => {
         <div className="flex flex-col gap-4"> {/* binawasan gap-6 to gap-4 */}
           <img
             src={assets.logo}
-            alt="Selfie Wash"
+            alt={BRAND_NAME}
             className="w-11 cursor-pointer opacity-90 hover:scale-110 transition-transform"
             onClick={() => { navigate('/'); window.scrollTo(0,0) }}
           />
@@ -88,7 +89,7 @@ const Footer = () => {
       {/* ── BOTTOM BAR ── */}
       <div className="flex flex-col sm:flex-row items-center justify-between py-4 gap-3"> {/* binawasan py-8 to py-4 at gap-4 to gap-3 */}
         <p className="font-inter text-[9.5px] text-neutral-500 uppercase tracking-[0.2em] font-bold">
-          © 2026 <span className="text-blue-500">Selfie Wash</span>. All rights reserved
+© 2026 <span className="text-blue-500">{BRAND_NAME}</span>. All rights reserved
           <span onClick={() => navigate('/secret-login')} className="opacity-0 cursor-default">.</span>
         </p>
         

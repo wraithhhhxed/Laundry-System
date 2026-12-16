@@ -2,6 +2,7 @@ import { useEffect, useContext, useState, useRef } from 'react'
 import { BranchesContext } from '../../context/BranchesContext'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import { LOYALTY_NAME, BAG_PRIZE_NAME } from '../../brand'
 
 const SectionLabel = ({ children }) => (
   <p className="uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans mb-2">{children}</p>
@@ -679,7 +680,7 @@ const BranchWalkIn = () => {
 
         {foundUser && lookupState === 'found' && (
           <>
-            <SectionLabel>SOAK-I card</SectionLabel>
+            <SectionLabel>{LOYALTY_NAME}</SectionLabel>
             <Divider />
             <div className="mb-10 bg-blue-50 border border-blue-100 px-5 py-4">
               <div className="grid grid-cols-10 gap-2 mb-4">
@@ -785,7 +786,7 @@ const BranchWalkIn = () => {
                           <p className="font-sans text-sm font-bold text-neutral-700">
                             {spin.prizeType === 'FREE_SERVICE' && `Free Service${spin.selectedValue ? `: ${spin.selectedValue}` : ''}`}
                             {spin.prizeType === 'FREE_DISCOUNT' && 'Free Discount (₱50 OFF)'}
-                            {spin.prizeType === 'FREE_BAG' && 'Free Selfie Wash Laundry Bag'}
+                            {spin.prizeType === 'FREE_BAG' && BAG_PRIZE_NAME}
                           </p>
                           <p className="font-sans text-xs text-blue-600 font-bold mt-1">
                             {spin.prizeType === 'FREE_BAG' && 'Will be included with this order.'}

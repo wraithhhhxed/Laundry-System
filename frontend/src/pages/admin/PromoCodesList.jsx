@@ -16,7 +16,7 @@ const EMPTY_FORM = {
 const EMPTY_WHEEL_FORM = {
   availableServices: [],
   discountAmount: 50,
-  bagPrizeName: 'Selfie Wash Laundry Bag',
+  bagPrizeName: 'Laundry Bag',
 }
 
 const MAX_WHEEL_DISCOUNT      = 99

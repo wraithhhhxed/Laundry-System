@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { assets } from '../assets/assets'
+import { BRAND_NAME } from '../brand'
 
 const inputCls =
   'w-full px-0 py-3.5 border-b-2 border-slate-300 font-sans text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-all duration-300 bg-transparent'
@@ -303,7 +304,7 @@ export default function ForgotPassword() {
         {/* Left Panel — always visible on desktop */}
         <div className='hidden lg:flex w-1/2 flex-col justify-center items-center px-4 xl:px-6 py-12 lg:pr-4'>
           <div className='w-full max-w-xl flex flex-col justify-center items-center px-10 xl:px-14 py-16 text-center'>
-            <img src={assets.logo} alt='Selfie Wash' className='w-56 mb-16' />
+           <img src={assets.logo} alt={BRAND_NAME} className='w-56 mb-16' />
 
             <div className='border-l-4 border-blue-300 pl-10 text-left'>
               <p className='text-blue-500 font-sans text-xs uppercase tracking-[0.4em] mb-4'>

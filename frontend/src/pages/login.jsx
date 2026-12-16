@@ -7,6 +7,7 @@ import { toast } from 'react-toastify'
 import { GoogleLogin } from '@react-oauth/google'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { assets } from '../assets/assets'
+import { BRAND_NAME } from '../brand'
 
 // ─── Max length constants ────────────────────────────────────────────
 const MAX_NAME     = 50
@@ -464,7 +465,7 @@ const Login = () => {
         {!isSignUp && (
           <div className='hidden lg:flex w-1/2 flex-col justify-center items-center px-4 xl:px-6 py-12 lg:pr-4'>
             <div className='w-full max-w-xl flex flex-col justify-center items-center px-10 xl:px-14 py-16 text-center'>
-              <img src={assets.logo} alt='Selfie Wash' className='w-56 mb-16' />
+            <img src={assets.logo} alt={BRAND_NAME} className='w-56 mb-16' />
 
               <div className='border-l-4 border-blue-300 pl-10 text-left'>
                 <p className='text-blue-500 font-sans text-xs uppercase tracking-[0.4em] mb-4'>
@@ -509,7 +510,7 @@ const Login = () => {
                 {isSignUp ? 'Create your account.' : 'Log in.'}
               </h2>
               <p className='text-slate-500 font-sans text-sm'>
-                {isSignUp ? 'Start your laundry journey with us.' : 'Welcome back to Selfie Wash.'}
+{isSignUp ? 'Start your laundry journey with us.' : `Welcome back to ${BRAND_NAME}.`}
               </p>
             </div>
 

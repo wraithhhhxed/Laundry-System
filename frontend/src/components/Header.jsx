@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { assets } from '../assets/assets'
-
+import { BRAND_NAME } from '../brand'
 function Header() {
   const [loaded, setLoaded] = useState(false)
 
@@ -52,7 +52,7 @@ function Header() {
       {/* ── TOP BAR ── */}
       <div className="flex items-center justify-between px-6 md:px-16 py-3 border-b border-blue-100 relative z-20 bg-white">
         <span className="uppercase tracking-[0.2em] md:tracking-[0.35em] text-[8px] md:text-[11px] text-blue-400 font-sans font-bold">
-          Selfie Wash Laundry
+{BRAND_NAME}
         </span>
         <span className="uppercase tracking-[0.2em] md:tracking-[0.35em] text-[8px] md:text-[11px] text-blue-400 font-sans font-bold sm:block">
           Pickup · Wash · Deliver

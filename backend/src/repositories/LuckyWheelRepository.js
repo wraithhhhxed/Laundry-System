@@ -1,4 +1,5 @@
 import prisma from '../config/prismaClient.js'
+import { BAG_PRIZE_NAME } from '../config/brand.js'
 
 class LuckyWheelRepository {
   static async getSetup() {
@@ -8,7 +9,7 @@ class LuckyWheelRepository {
         data: {
           availableServices: [],
           discountAmount: 50,
-          bagPrizeName: 'Selfie Wash Laundry Bag',
+          bagPrizeName: BAG_PRIZE_NAME,
           isActive: true,
         },
       })

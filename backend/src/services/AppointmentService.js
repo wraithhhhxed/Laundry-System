@@ -12,6 +12,7 @@ import EmailService from './EmailService.js';
 import NotificationService from './NotificationService.js';
 import axios from 'axios';
 import prisma from '../config/prismaClient.js';
+import { BRAND_NAME, BAG_PRIZE_NAME } from '../config/brand.js'
 
 const VALID_STATUSES = ['pending_approval', 'approved', 'rider_dispatched', 'picked_up', 'in_progress', 'out_for_delivery', 'delivered', 'archived'];
 
@@ -154,7 +155,7 @@ class AppointmentService {
     } else if (bagSpin) {
       luckySpin = bagSpin;
       luckyPrizeType = 'FREE_BAG';
-      luckyPrizeLabel = bagSpin.bagPrizeName || 'Selfie Wash Laundry Bag';
+      luckyPrizeLabel = bagSpin.bagPrizeName || BAG_PRIZE_NAME;
     }
 
     let vatRate = 0;
@@ -844,7 +845,7 @@ class AppointmentService {
         appointment.userId,
         'delivered',
         'Order Delivered',
-        'Your laundry has been delivered. Thank you for choosing Selfie Wash!'
+        'Your laundry has been delivered. Thank you for choosing ' + BRAND_NAME + '!'
       );
 
       try {
@@ -1060,7 +1061,7 @@ class AppointmentService {
     } else if (bagSpin) {
       luckySpin = bagSpin;
       luckyPrizeType = 'FREE_BAG';
-      luckyPrizeLabel = bagSpin.bagPrizeName || 'Selfie Wash Laundry Bag';
+      luckyPrizeLabel = bagSpin.bagPrizeName || BAG_PRIZE_NAME;
     }
 
     let vatRate = 0;

@@ -2,6 +2,7 @@ import { useEffect, useContext, useState, useRef } from 'react'
 import { AdminContext } from '../../context/AdminContext'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import { BRAND_NAME, LOYALTY_NAME, BAG_PRIZE_NAME } from '../../brand'
 
 const SectionLabel = ({ children }) => (
   <p className="uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans mb-2">{children}</p>
@@ -626,7 +627,7 @@ const AdminWalkIn = () => {
       <div className="px-10 pt-10 pb-12" style={{ background: 'radial-gradient(ellipse at top right, rgba(255,255,255,0.12) 0%, transparent 60%), #2563eb' }}>
         <p className="uppercase tracking-[0.35em] text-[10px] text-blue-200 font-sans mb-3">Super Admin</p>
         <h1 className="text-white" style={{ fontWeight: 700, letterSpacing: '-0.03em', fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', lineHeight: 1 }}>Walk-In</h1>
-                <p className="font-sans text-sm text-blue-300 mt-2">Create an appointment for a walk-in customer for Selfie Wash Hagonoy</p>
+                <p className="font-sans text-sm text-blue-300 mt-2">Create an appointment for a walk-in customer for {BRAND_NAME}</p>
       </div>
 
       <div className="px-10 py-10 max-w-3xl mx-auto">
@@ -729,7 +730,7 @@ const AdminWalkIn = () => {
 
         {!locked && foundUser && lookupState === 'found' && (
           <>
-            <SectionLabel>SOAK-I card</SectionLabel>
+            <SectionLabel>{LOYALTY_NAME}</SectionLabel>
             <Divider />
             <div className="mb-10 bg-blue-50 border border-blue-100 px-5 py-4">
               <div className="grid grid-cols-10 gap-2 mb-4">
@@ -841,7 +842,7 @@ const AdminWalkIn = () => {
                           <p className="font-sans text-sm font-bold text-neutral-700">
                             {spin.prizeType === 'FREE_SERVICE' && `Free Service${spin.selectedValue ? `: ${spin.selectedValue}` : ''}`}
                             {spin.prizeType === 'FREE_DISCOUNT' && 'Free Discount (₱50 OFF)'}
-                            {spin.prizeType === 'FREE_BAG' && 'Free Selfie Wash Laundry Bag'}
+                           {spin.prizeType === 'FREE_BAG' && BAG_PRIZE_NAME}
                           </p>
                           <p className="font-sans text-xs text-blue-600 font-bold mt-1">
                             {spin.prizeType === 'FREE_BAG' && 'Will be included with this order.'}

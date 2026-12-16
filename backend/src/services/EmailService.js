@@ -1,8 +1,9 @@
 import { Resend } from 'resend';
+import { BRAND_NAME } from '../config/brand.js';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-const SENDER_EMAIL = process.env.SENDER_EMAIL || 'noreply@selfiewash.com';
+const SENDER_EMAIL = process.env.SENDER_EMAIL || 'onboarding@resend.dev';
 
 class EmailService {
   async sendPickupReadyEmail(userEmail, appointment) {
@@ -12,7 +13,7 @@ class EmailService {
     }
 
     try {
-      const branchName = appointment.branch?.name || 'Selfie Wash';
+      const branchName = appointment.branch?.name || BRAND_NAME;
       const appointmentId = appointment.id;
 
       const html = `
@@ -34,10 +35,10 @@ class EmailService {
 
             <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">We will notify you again once your laundry is ready and out for delivery back to you. If you have any questions, feel free to reach out to us.</p>
 
-            <p style="font-size: 15px; color: #1f2937;">Thank you for choosing Selfie Wash!</p>
+            <p style="font-size: 15px; color: #1f2937;">Thank you for choosing ${BRAND_NAME}!</p>
 
             <hr style="border: none; border-top: 1px solid #dbeafe; margin: 20px 0;">
-            <p style="color: #9ca3af; font-size: 12px; text-align: center;">Selfie Wash Laundry System | Hagonoy, Taguig</p>
+            <p style="color: #9ca3af; font-size: 12px; text-align: center;">${BRAND_NAME}</p>
           </div>
         </div>
       `;
@@ -64,7 +65,7 @@ class EmailService {
     }
 
     try {
-      const branchName = appointment.branch?.name || 'Selfie Wash';
+      const branchName = appointment.branch?.name || BRAND_NAME;
       const appointmentId = appointment.id;
 
       const html = `
@@ -84,10 +85,10 @@ class EmailService {
               <p style="margin: 5px 0; color: #1f2937; font-size: 14px;"><strong>Status:</strong> Rider Dispatched</p>
             </div>
 
-            <p style="font-size: 15px; color: #1f2937;">Thank you for choosing Selfie Wash!</p>
+            <p style="font-size: 15px; color: #1f2937;">Thank you for choosing ${BRAND_NAME}!</p>
 
             <hr style="border: none; border-top: 1px solid #dbeafe; margin: 20px 0;">
-            <p style="color: #9ca3af; font-size: 12px; text-align: center;">Selfie Wash Laundry System | Hagonoy, Taguig</p>
+            <p style="color: #9ca3af; font-size: 12px; text-align: center;">${BRAND_NAME}</p>
           </div>
         </div>
       `;
@@ -95,7 +96,7 @@ class EmailService {
       const response = await resend.emails.send({
         from: SENDER_EMAIL,
         to: userEmail,
-        subject: 'Your Rider Is On The Way — Selfie Wash',
+        subject: 'Your Rider Is On The Way — ' + BRAND_NAME,
         html,
       });
 
@@ -114,7 +115,7 @@ class EmailService {
     }
 
     try {
-      const branchName = appointment.branch?.name || 'Selfie Wash';
+      const branchName = appointment.branch?.name || BRAND_NAME;
       const appointmentId = appointment.id;
       const finalAmount = appointment.finalAmount || 0;
 
@@ -136,14 +137,14 @@ class EmailService {
               <p style="margin: 5px 0; color: #1f2937; font-size: 14px;"><strong>Amount Paid:</strong> ₱${finalAmount.toFixed(2)}</p>
             </div>
 
-            <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Thank you for choosing Selfie Wash! We appreciate your trust and look forward to serving you again soon.</p>
+            <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Thank you for choosing ${BRAND_NAME}! We appreciate your trust and look forward to serving you again soon.</p>
 
             <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">If you have any feedback or concerns, please don't hesitate to contact us.</p>
 
             <p style="font-size: 15px; color: #1f2937;">Happy laundry day!</p>
 
             <hr style="border: none; border-top: 1px solid #dbeafe; margin: 20px 0;">
-            <p style="color: #9ca3af; font-size: 12px; text-align: center;">Selfie Wash Laundry System | Hagonoy, Taguig</p>
+            <p style="color: #9ca3af; font-size: 12px; text-align: center;">${BRAND_NAME}</p>
           </div>
         </div>
       `;
@@ -190,7 +191,7 @@ class EmailService {
             <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">If you didn't request this, you can safely ignore this email.</p>
 
             <hr style="border: none; border-top: 1px solid #dbeafe; margin: 20px 0;">
-            <p style="color: #9ca3af; font-size: 12px; text-align: center;">Selfie Wash Laundry System | Hagonoy, Taguig</p>
+            <p style="color: #9ca3af; font-size: 12px; text-align: center;">${BRAND_NAME}</p>
           </div>
         </div>
       `;
@@ -198,7 +199,7 @@ class EmailService {
       const response = await resend.emails.send({
         from: SENDER_EMAIL,
         to: userEmail,
-        subject: 'Password Reset Link — Selfie Wash',
+        subject: 'Password Reset Link — ' + BRAND_NAME,
         html,
       });
 
@@ -210,7 +211,7 @@ class EmailService {
     }
   }
 
-  async sendReceiptEmail(userEmail, appointment, subject = 'Your Receipt — Selfie Wash') {
+  async sendReceiptEmail(userEmail, appointment, subject = 'Your Receipt — ' + BRAND_NAME) {
     if (!userEmail) {
       console.warn('[Email] No email provided for receipt');
       return;
@@ -257,7 +258,7 @@ class EmailService {
         <div style="font-family:'Courier New',monospace;max-width:360px;margin:0 auto;padding:20px;background:#fff;color:#111;font-size:13px;border:1px solid #ddd;">
           <div style="text-align:center;">
             <div style="font-size:9px;letter-spacing:2px;text-transform:uppercase;color:#888;">Customer's Copy</div>
-            <div style="font-size:20px;font-weight:900;">SELFIE WASH</div>
+            <div style="font-size:20px;font-weight:900;">${BRAND_NAME.toUpperCase()}</div>
             <div style="font-size:10px;color:#555;">Official Service Receipt</div>
             <div style="font-size:10px;color:#555;margin-top:6px;">${receiptDate} · ${receiptTime}</div>
           </div>
@@ -290,7 +291,7 @@ class EmailService {
             <div style="font-size:10px;color:#555;margin-top:6px;">Payment: ${a.preferredPaymentMethod === 'online' ? 'Online' : 'Cash'}</div>
           </div>
           <hr style="border:none;border-top:1px dashed #999;margin:16px 0 8px;">
-          <div style="text-align:center;font-size:10px;color:#555;">Thank you for choosing Selfie Wash!<br/>Please keep this receipt for your records.</div>
+          <div style="text-align:center;font-size:10px;color:#555;">Thank you for choosing ${BRAND_NAME}!<br/>Please keep this receipt for your records.</div>
         </div>
       `;
 

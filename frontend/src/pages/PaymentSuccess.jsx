@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import { BRAND_NAME } from '../brand'
 
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams()
@@ -112,7 +113,7 @@ const PaymentSuccess = () => {
 
             <div className='mt-8 h-px bg-blue-100' />
             <p className='font-sans text-[10px] uppercase tracking-[0.35em] text-blue-300 mt-4'>
-              Selfie Wash · Thank you
+              {BRAND_NAME} · Thank you
             </p>
           </div>
         )}

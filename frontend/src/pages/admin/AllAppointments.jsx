@@ -1,5 +1,6 @@
 import { useEffect, useContext, useState, useMemo, useCallback } from 'react'
 import { AdminContext } from '../../context/AdminContext'
+import { BRAND_NAME } from '../../brand'
 
 const MAX_WEIGHT_KG = 70
 
@@ -349,7 +350,7 @@ const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => 
   const renderReceiptContent = (copyLabel) => `
     <div class="center mb4">
       <div class="tag">Super Admin — ${copyLabel}</div>
-      <div class="xlarge">SELFIE WASH</div>
+      <div class="xlarge">${BRAND_NAME.toUpperCase()}</div>
       <div class="small">Official Service Receipt</div>
       <div class="divider"></div>
       <div class="small">${receiptDate} · ${receiptTime}</div>
@@ -401,7 +402,7 @@ const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => 
       <div class="small" style="margin-top:2px">Payment: ${appt.preferredPaymentMethod === 'online' ? 'Online' : 'Cash'}</div>
     </div>
     <div class="divider" style="margin-top:10px"></div>
-    <div class="center small" style="margin-top:3px">Thank you for choosing Selfie Wash!<br/>Please keep this receipt.</div>
+    <div class="center small" style="margin-top:3px">Thank you for choosing ${BRAND_NAME}!<br/>Please keep this receipt. </div>
   `
 
   const handlePrint = () => {
@@ -446,7 +447,7 @@ const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => 
     <div className="border border-dashed border-neutral-300 bg-neutral-50 p-2.5 font-mono text-[8px] text-neutral-800" style={{ maxWidth: '58mm', margin: '0 auto' }}>
       <div className="text-center mb-1.5">
         <p className="text-[6px] uppercase tracking-[0.3em] text-neutral-400">Super Admin — Preview</p>
-        <p className="font-black text-sm tracking-tight">SELFIE WASH</p>
+        <p className="font-black text-sm tracking-tight">{BRAND_NAME.toUpperCase()}</p>
         <p className="text-[6px] text-neutral-400">Official Service Receipt</p>
         <div className="border-t border-dashed border-neutral-300 mt-1 pt-1">
           <p className="text-[6px] text-neutral-400">{receiptDate} · {receiptTime}</p>
@@ -513,7 +514,7 @@ const ReceiptModal = ({ appt, onClose, onConfirm, loading, onEmailReceipt }) => 
         <p className="text-[6px] text-neutral-400 mt-0.5">Payment: {appt.preferredPaymentMethod === 'online' ? 'Online' : 'Cash'}</p>
       </div>
       <div className="border-t border-dashed border-neutral-300 mt-2 pt-1.5 text-center">
-        <p className="text-[6px] text-neutral-400">Thank you for choosing Selfie Wash!</p>
+        <p className="text-[6px] text-neutral-400">Thank you for choosing {BRAND_NAME}!</p>
         <p className="text-[6px] text-neutral-400">Please keep this receipt.</p>
       </div>
     </div>
