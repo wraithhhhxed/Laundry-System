@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { BranchesContext } from '../../context/BranchesContext'
 import axios from 'axios'
+import { Navigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { UserPlus, X, Eye, EyeOff, Check } from 'lucide-react'
 
@@ -215,6 +216,8 @@ const BranchStaff = () => {
   })
 
   const GRID = 'grid grid-cols-[60px_1.4fr_1.8fr_150px_130px_120px]'
+
+  if (staffRole && staffRole !== 'BRANCH_ADMIN') return <Navigate to='/branch/dashboard' replace />
 
   return (
     <div className='bg-neutral-50 min-h-screen w-full' style={{ fontFamily: "'Georgia', serif" }}>
@@ -565,4 +568,4 @@ const BranchStaff = () => {
   )
 }
 
-export default BranchStaff  
+export default BranchStaff

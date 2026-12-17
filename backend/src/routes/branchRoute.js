@@ -52,9 +52,14 @@ branchRouter.post('/logout',                 protect('branch'), logoutBranch)
 branchRouter.post('/create-walk-in',         protect('branch'), createWalkInAppointment)
 
 // Staff Management
-branchRouter.post('/staff',    protect('branch'), addStaff)
-branchRouter.get('/staff',     protect('branch'), getBranchStaff)
-branchRouter.delete('/staff/:id', protect('branch'), deleteStaff)
+const branchAdminOnly = (req, res, next) => {
+  if (req.user?.staffRole !== 'BRANCH_ADMIN')
+    return res.status(403).json({ success: false, message: 'Only the Branch Admin can manage staff' })
+  next()
+}
+branchRouter.post('/staff',    protect('branch'), branchAdminOnly, addStaff)
+branchRouter.get('/staff',     protect('branch'), branchAdminOnly, getBranchStaff)
+branchRouter.delete('/staff/:id', protect('branch'), branchAdminOnly, deleteStaff)
 
 // Actual weight + payment
 branchRouter.post('/confirm-actual-weight',  protect('branch'), confirmActualWeight)
