@@ -230,11 +230,6 @@ const AdminWalkIn = () => {
   const [branchId, setBranchId] = useState('')
   const branchLocked = !branchId
 
-  useEffect(() => {
-    if (branchId || !branches?.length) return
-    const main = branches.find(b => b.name.trim().toLowerCase() === 'hagonoy') || branches[0]
-    if (main) setBranchId(main.id)
-  }, [branches, branchId])
 
   const [productsList, setProductsList] = useState([])
   const [addOnQty, setAddOnQty] = useState({})
@@ -639,7 +634,7 @@ const AdminWalkIn = () => {
           </div>
         )}
 
-        {/* Single-branch: branch selector hidden
+        
         <SectionLabel>Branch</SectionLabel>
         <Divider />
         <div className="mb-10">
@@ -652,7 +647,7 @@ const AdminWalkIn = () => {
             <p className="font-sans text-xs text-amber-600 mt-1.5">Please select a branch before continuing.</p>
           )}
         </div>
-        */}
+    
 
         <SectionLabel>Client Info</SectionLabel>
         <Divider />

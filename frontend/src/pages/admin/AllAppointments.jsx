@@ -878,11 +878,11 @@ const ArchiveModal = ({ appt, onClose, onConfirm, loading }) => {
             <p className="font-sans text-sm font-semibold text-neutral-700">{appt.userData?.name || '—'}</p>
             <p className="font-sans text-xs text-neutral-400 mt-1">{appt.slotDate} · {appt.slotTime}</p>
             <p className="font-sans text-xs text-neutral-400">{renderServices(appt)}</p>
-{/* Single-branch: branch line hidden
+
             {appt.branchData?.name && (
               <p className="font-sans text-xs text-neutral-400 mt-1">Branch: {appt.branchData.name}</p>
             )}
-            */}
+        
           </div>
         </div>
         <div className="px-6 pb-6 flex gap-3">
@@ -1175,13 +1175,13 @@ const AppointmentCard = ({
             <span className="font-sans text-[10px] text-neutral-400">
               {isOnlineMethod ? 'Online' : 'Cash'}
             </span>
-{/* Single-branch: branch chip hidden
+
             {appt.branchData?.name && (
               <span className="inline-block border border-blue-200 bg-blue-50 text-blue-500 px-2 py-0.5 uppercase tracking-[0.2em] text-[10px] font-sans font-semibold mt-0.5">
                 {appt.branchData.name}
               </span>
             )}
-            */}
+       
           </div>
         </div>
       </div>
@@ -1748,12 +1748,12 @@ const AllAppointments = () => {
             <option value="paid_online">Paid (Online)</option>
           </select>
 
-          {/* Single-branch: branch dropdown hidden
+          
           <select value={selectedBranch} onChange={e => setSelectedBranch(e.target.value)} className={`${selectClass} sm:w-48`}>
             <option value="all">All Branches</option>
             {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          */}
+        
         </div>
 
         {/* ─── Count + Delete All ─── */}

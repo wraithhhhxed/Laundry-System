@@ -271,8 +271,7 @@ const BranchMaintenance = () => {
       const { data } = await axios.get(backendUrl + '/api/admin/branches', { headers: { token: aToken }, params })
       if (data.success) {
         const all = data.data.branches
-        const main = all.find(b => b.name.trim().toLowerCase() === 'hagonoy') || all[0]
-        setBranches(main ? [main] : []); setTotal(main ? 1 : 0); setPages(1)
+        setBranches(all); setTotal(data.data.total ?? all.length); setPages(data.data.pages ?? data.data.totalPages ?? 1)
       }
       else toast.error(data.message)
     } catch { toast.error('Failed to load branches') }
@@ -411,7 +410,7 @@ const BranchMaintenance = () => {
         branchId:  staffTarget.id,
       }
       const { data } = await axios.post(backendUrl + '/api/admin/staff', payload, { headers: { token: aToken } })
-      if (data.success) { 
+      if (data.success) {
         toast.success(data.message || 'Staff added successfully')
         setStaffTarget(null)
         fetchBranches()
@@ -463,7 +462,7 @@ const BranchMaintenance = () => {
   const passMismatch  = confirmPass.length > 0 && confirmPass !== newPassword
   const passMatch     = confirmPass.length > 0 && confirmPass === newPassword
 
-  const mainBranch = branches[0] || null
+
 
   return (
     <div className='bg-neutral-50 min-h-screen' style={{ fontFamily: "'Georgia', serif" }}>
@@ -475,15 +474,7 @@ const BranchMaintenance = () => {
         <div className='flex items-center justify-between'>
           <h1 className='font-sans font-black text-white' style={{ fontSize: 'clamp(1.4rem, 3vw, 2rem)', letterSpacing: '-0.03em' }}>Maintenance</h1>
           <div className='flex items-center gap-3'>
-            {mainBranch && (
-              <button onClick={() => openAddStaff(mainBranch)}
-                className='group relative overflow-hidden bg-white/10 border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <div className='absolute inset-0 bg-white/10 translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out' />
-                <span className='relative z-10'>+ Add Staff</span>
-              </button>
-            )}
-            {!loading && branches.length === 0 && (
+            {!loading && (
               <button onClick={() => navigate('/admin/add-branch')}
                 className='group relative overflow-hidden bg-white/10 border border-white/30 text-white font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5'
                 style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
@@ -499,7 +490,7 @@ const BranchMaintenance = () => {
 
         {loading ? (
           <div className='bg-white border border-neutral-200 flex justify-center items-center py-20 font-sans text-sm text-neutral-400'>Loading...</div>
-        ) : !mainBranch ? (
+        ) : branches.length === 0 ? (
           <div className='bg-white border border-neutral-200 flex flex-col items-center justify-center py-24 px-6 text-center'>
             <div className='w-16 h-16 mb-5 flex items-center justify-center bg-blue-50 border border-blue-100'>
               <Building2 size={28} className='text-blue-400' />
@@ -517,7 +508,9 @@ const BranchMaintenance = () => {
             </button>
           </div>
         ) : (
-          <div className='bg-white border border-neutral-200'>
+          <div className='space-y-6'>
+          {branches.map(mainBranch => (
+          <div key={mainBranch.id} className='bg-white border border-neutral-200'>
 
             <div className='flex flex-col md:flex-row items-stretch'>
 
@@ -611,6 +604,12 @@ const BranchMaintenance = () => {
             )}
 
             <div className='px-8 py-5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap gap-2 justify-end'>
+              <button onClick={() => openAddStaff(mainBranch)}
+                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
+                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
+                <Users size={13} /> Add Staff
+              </button>
+
               <button onClick={() => openEdit(mainBranch)}
                 className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
                 style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
@@ -642,6 +641,8 @@ const BranchMaintenance = () => {
                 <Trash2 size={13} /> Delete Branch
               </button>
             </div>
+          </div>
+          ))}
           </div>
         )}
       </div>

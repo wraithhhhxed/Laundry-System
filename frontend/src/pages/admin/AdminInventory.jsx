@@ -54,8 +54,7 @@ const AdminInventory = () => {
 
   useEffect(() => {
     if (!selectedBranch && branches?.length > 0) {
-      const main = branches.find(b => b.name.trim().toLowerCase() === 'hagonoy') || branches[0]
-      setSelectedBranch(main.id)
+      setSelectedBranch(branches[0].id)
     }
   }, [branches])
 
@@ -321,6 +320,14 @@ const AdminInventory = () => {
 
         {/* Branch selector + search */}
         <div className='bg-white border border-blue-100 px-5 py-4 mb-4 flex flex-wrap gap-3 items-center'>
+
+          <select
+            value={selectedBranch}
+            onChange={e => setSelectedBranch(e.target.value)}
+            className='px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 bg-white focus:outline-none focus:border-blue-400 sm:w-56'
+          >
+            {(branches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
 
           <div className='relative flex-1 min-w-[200px]'>
             <svg className='absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-neutral-300 pointer-events-none'

@@ -83,7 +83,7 @@ const SalesReport = () => {
       const { data } = await axios.get(`${backendUrl}/api/sales/report`, {
         params, headers: { token: aToken },
       })
-      if (data.success) setReport({ ...data.data, perBranch: [] })
+      if (data.success) setReport(data.data)
       else toast.error(data.message)
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to fetch report')
