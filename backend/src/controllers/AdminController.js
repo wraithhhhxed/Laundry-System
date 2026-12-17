@@ -507,6 +507,30 @@ const deleteBranchAdmin = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, {}, 'Branch deleted successfully'))
 })
 
+const changeAdminEmail = asyncHandler(async (req, res) => {
+  const { currentPassword, newEmail } = req.body
+  if (!currentPassword || !newEmail)
+    throw new ApiError(400, 'Current password and new email are required')
+
+  const email = String(newEmail).trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    throw new ApiError(400, 'Enter a valid email address')
+
+  const admin = await AdminRepository.findById(req.user.id)
+  if (!admin) throw new ApiError(404, 'Admin account not found')
+
+  const isMatch = await bcrypt.compare(currentPassword, admin.password)
+  if (!isMatch) throw new ApiError(400, 'Current password is incorrect')
+
+  const existing = await AdminRepository.findByEmail(email)
+  if (existing && existing.id !== admin.id)
+    throw new ApiError(400, 'That email is already in use')
+
+  await AdminRepository.updateById(admin.id, { email })
+
+  res.json(new ApiResponse(200, {}, 'Email changed successfully'))
+})
+
 const changeAdminPassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body
   if (!currentPassword || !newPassword)
@@ -645,7 +669,7 @@ export {
 
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
 
-    toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, 
+    toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail, 
   addStaffAdmin, getStaffByBranchAdmin, deleteStaffAdmin,
 
   getAllExtraServices, getExtraServiceById, addExtraService,

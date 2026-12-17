@@ -2,6 +2,7 @@
 import { useContext, useState } from 'react'
 import { AdminContext } from '../../context/AdminContext'
 import axios from 'axios'
+import ChangeEmailForm from '../../components/admin/ChangeEmailForm'
 
 // ─── Max length for password fields ─────────────────────────────────
 const MAX_PASSWORD_LENGTH = 100
@@ -53,7 +54,7 @@ const ChangePassword = () => {
       const { data } = await axios.patch(
         `${backendUrl}/api/admin/change-password`,
         { currentPassword, newPassword },
-        { headers: { token: aToken } }
+        { headers: { Authorization: `Bearer ${aToken}` } }
       )
       setPwSuccess(data?.message || 'Password changed successfully')
       setCurrentPassword('')
@@ -182,6 +183,7 @@ const ChangePassword = () => {
             </button>
           </div>
         </form>
+        <ChangeEmailForm />
       </div>
     </div>
   )

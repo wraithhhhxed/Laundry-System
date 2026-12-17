@@ -15,7 +15,7 @@ import {
   getAuditLogs,
   getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser,
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
-  toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword,
+  toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail,
   addStaffAdmin, getStaffByBranchAdmin, deleteStaffAdmin,
   getAllExtraServices, getExtraServiceById, addExtraService,
   updateExtraService, toggleExtraServiceStatus, deleteExtraService,
@@ -111,6 +111,7 @@ adminRouter.patch('/branches/:id/toggle-status',  protect('admin'), toggleBranch
 adminRouter.delete('/branches/:id',               protect('admin'), deleteBranchAdmin)
 adminRouter.patch('/branches/:id/reset-password', protect('admin'), resetBranchPassword)
 adminRouter.patch('/change-password', protect('admin'), changeAdminPassword)
+adminRouter.patch('/change-email', protect('admin'), changeAdminEmail)
 
 adminRouter.post('/staff',               protect('admin'), addStaffAdmin)
 adminRouter.get('/staff/:branchId',      protect('admin'), getStaffByBranchAdmin)
