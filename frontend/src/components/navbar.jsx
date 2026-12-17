@@ -8,8 +8,7 @@ import { BRAND_NAME } from '../brand'
 const Navbar = () => {
   const navigate = useNavigate()
   const location = useLocation()
-    const { token, userData, logoutUser, branches } = useContext(AppContext)
-  const mainBranch = branches?.find((b) => b.name.trim().toLowerCase() === 'hagonoy') || branches?.[0]
+  const { token, userData, logoutUser, branches } = useContext(AppContext)
 
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [showDropdown, setShowDropdown]     = useState(false)
@@ -126,15 +125,7 @@ const Navbar = () => {
           <ul className='hidden md:flex items-center gap-10 lg:gap-14'>
             <NavLink to='/' className={({ isActive }) => navLinkClass(isActive)}>Home</NavLink>
 
-                        {/* Branch Dropdown (hidden: single branch) */}
-            <li className='list-none flex items-center'>
-              <button
-                onClick={() => { if (mainBranch) { navigate(`/appointment/${mainBranch.id}`); window.scrollTo(0, 0) } }}
-                className={navLinkClass(location.pathname.startsWith('/appointment'))}>
-                Book Now
-              </button>
-            </li>
-            {/*
+            {/* Branch Dropdown */}
             <li
               ref={branchMenuRef}
               className='relative list-none flex items-center'
@@ -163,9 +154,8 @@ const Navbar = () => {
                     </div>
                   </div>
                 </div>
-                            )}
+              )}
             </li>
-            */}
 
             {/* FAQs — smooth scroll to #faqs on homepage */}
             <li className='list-none flex items-center'>
@@ -228,7 +218,7 @@ const Navbar = () => {
               {label}
             </NavLink>
           ))}
-                    <span onClick={() => { setShowMobileMenu(false); if (mainBranch) navigate(`/appointment/${mainBranch.id}`) }} className='text-2xl font-sans uppercase tracking-[0.2em] font-bold text-neutral-400 cursor-pointer'>
+                    <span onClick={() => { setShowMobileMenu(false); navigate('/branches'); window.scrollTo(0, 0) }} className='text-2xl font-sans uppercase tracking-[0.2em] font-bold text-neutral-400 cursor-pointer'>
             Book Now
           </span>
           <span onClick={() => scrollToSection('faqs')} className='text-2xl font-sans uppercase tracking-[0.2em] font-bold text-neutral-400 cursor-pointer'>
@@ -240,4 +230,4 @@ const Navbar = () => {
   )
 }
 
-export default Navbar
+export default Navbar 
