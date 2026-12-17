@@ -1,6 +1,8 @@
 import bcrypt from 'bcrypt'
 import BranchStaffRepository from '../repositories/BranchStaffRepository.js'
 import BranchRepository from '../repositories/BranchRepository.js'
+import UserRepository from '../repositories/UserRepository.js'
+import AdminRepository from '../repositories/AdminRepository.js'
 import { ApiError } from '../utils/ApiError.js'
 import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule.js'
 
@@ -31,7 +33,10 @@ class BranchStaffService {
     const branch = await BranchRepository.findById(branchId)
     if (!branch) throw new ApiError(404, 'Branch not found')
 
-    const existing = await BranchStaffRepository.findByEmail(email)
+      const existing =
+      await BranchStaffRepository.findByEmail(email) ||
+      await UserRepository.findByEmail(email) ||
+      await AdminRepository.findByEmail(email)
     if (existing) throw new ApiError(409, 'Email already in use')
 
     const hashedPassword = await bcrypt.hash(password, 10)
