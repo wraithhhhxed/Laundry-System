@@ -296,7 +296,7 @@ const UserMaintenance = () => {
       const { data } = await axios.patch(
         backendUrl + `/api/admin/users/${statusTarget.id}/status`,
         { isActive: !statusTarget.isActive },
-        { headers: { token: aToken } }
+              { headers: { Authorization: `Bearer ${aToken}` } }
       )
       if (data.success) {
         toast.success(data.message)

@@ -449,6 +449,23 @@ const toggleUserStatus = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, { user }, `User ${isActive ? 'activated' : 'deactivated'} successfully`))
 })
 
+const resetUserPassword = asyncHandler(async (req, res) => {
+  const newPassword = String(req.body.newPassword || '')
+  if (newPassword.length < 8)
+    throw new ApiError(400, 'Password must be at least 8 characters')
+
+  const user = await UserRepository.findById(req.params.id)
+  if (!user) throw new ApiError(404, 'User not found')
+
+  await UserRepository.updateById(user.id, {
+    password: await bcrypt.hash(newPassword, 10),
+    resetPasswordToken: null,
+    resetPasswordExpires: null,
+  })
+
+  res.json(new ApiResponse(200, {}, 'Password reset successfully'))
+})
+
 const deleteUser = asyncHandler(async (req, res) => {
   const user = await UserRepository.deleteById(req.params.id)
   if (!user) throw new ApiError(404, 'User not found')
@@ -710,7 +727,7 @@ export {
   getAllKgRates, addKgRate, updateKgRate, deleteKgRate,
 
   getAuditLogs,
-  getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser,
+  getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser, resetUserPassword,
 
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
 

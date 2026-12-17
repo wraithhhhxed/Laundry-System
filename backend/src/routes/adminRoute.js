@@ -13,7 +13,7 @@ import {
   getAllClothingTypes, addClothingType, updateClothingType, deleteClothingType,
   getAllKgRates, addKgRate, updateKgRate, deleteKgRate,
   getAuditLogs,
-  getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser,
+  getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser, resetUserPassword,
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
   toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail,
   forgotAdminPassword, resetAdminPassword,
@@ -106,6 +106,7 @@ adminRouter.post('/users',               protect('admin'), upload.single('image'
 adminRouter.put('/users/:id',            protect('admin'), updateUser)
 adminRouter.patch('/users/:id/status',   protect('admin'), toggleUserStatus)
 adminRouter.delete('/users/:id',         protect('admin'), deleteUser)
+adminRouter.patch('/users/:id/reset-password', protect('admin'), resetUserPassword)
 
 adminRouter.get('/branches',                      protect('admin'), getBranches)
 adminRouter.get('/branches/:id',                  protect('admin'), getBranchByIdAdmin)
