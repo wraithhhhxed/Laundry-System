@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule.js'
 import jwt from 'jsonwebtoken'
 import axios from 'axios'
 import UserRepository from '../repositories/UserRepository.js'
@@ -261,8 +262,8 @@ class UserService {
     const isMatch = await bcrypt.compare(oldPassword, user.password)
     if (!isMatch) throw new ApiError(401, 'Current password is incorrect')
 
-    if (newPassword.length < 8) {
-      throw new ApiError(400, 'New password must be at least 8 characters')
+    if (!isStrongPassword(newPassword)) {
+      throw new ApiError(400, PASSWORD_MESSAGE)
     }
 
     const hashed = await bcrypt.hash(newPassword, 10)
@@ -278,8 +279,8 @@ class UserService {
       throw new ApiError(400, 'Password already set. Use "Change Password" instead.')
     }
 
-    if (newPassword.length < 8) {
-      throw new ApiError(400, 'Password must be at least 8 characters')
+    if (!isStrongPassword(newPassword)) {
+      throw new ApiError(400, PASSWORD_MESSAGE)
     }
 
     const hashed = await bcrypt.hash(newPassword, 10)
@@ -309,8 +310,8 @@ class UserService {
 
     if (!user) throw new ApiError(400, 'Reset link is invalid or has expired.')
 
-    if (newPassword.length < 8)
-      throw new ApiError(400, 'Password must be at least 8 characters.')
+    if (!isStrongPassword(newPassword))
+      throw new ApiError(400, PASSWORD_MESSAGE)
 
      if (user.password && await bcrypt.compare(newPassword, user.password))
       throw new ApiError(400, 'New password must be different from your old password')

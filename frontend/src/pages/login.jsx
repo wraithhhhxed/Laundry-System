@@ -1,4 +1,5 @@
 import React, { useState, useContext, useEffect, useCallback } from 'react'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule'
 import { AppContext } from '../context/AppContext'
 import { AdminContext } from '../context/AdminContext'
 import { BranchesContext } from '../context/BranchesContext'
@@ -201,7 +202,7 @@ const Login = () => {
       if (address.line1.length > MAX_ADDRESS)    return toast.error(`Address line 1 cannot exceed ${MAX_ADDRESS} characters.`)
       if (address.line2.length > MAX_ADDRESS)    return toast.error(`Address line 2 cannot exceed ${MAX_ADDRESS} characters.`)
       if (password.length > MAX_PASSWORD)        return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters.`)
-      if (password.length < 8)                   return toast.error('Password must be at least 8 characters.')
+      if (!isStrongPassword(password))                   return toast.error(PASSWORD_MESSAGE)
       if (password !== confirmPass)              return toast.error('Passwords do not match.')
     }
 
@@ -282,7 +283,7 @@ const Login = () => {
   const isSignUp = state === 'Sign Up'
   const phoneValid = /^09\d{9}$/.test(phone)
   const phoneInvalid = phone.length > 0 && !phoneValid
-  const passShort = password.length > 0 && password.length < 8
+  const passShort = isSignUp && password.length > 0 && !isStrongPassword(password)
   const passMismatch = confirmPass.length > 0 && confirmPass !== password
   const passMatch = confirmPass.length > 0 && confirmPass === password
 

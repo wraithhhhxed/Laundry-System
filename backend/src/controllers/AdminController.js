@@ -1,4 +1,5 @@
 import { asyncHandler } from '../utils/asyncHandler.js'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule.js'
 import { ApiResponse } from '../utils/ApiResponse.js'
 import { ApiError } from '../utils/ApiError.js'
 import jwt from 'jsonwebtoken'
@@ -398,8 +399,8 @@ const addUser = asyncHandler(async (req, res) => {
 
   if (!name || !email || !password)
     throw new ApiError(400, 'Name, email, and password are required')
-  if (password.length < 8)
-    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (!isStrongPassword(password))
+    throw new ApiError(400, PASSWORD_MESSAGE)
 
   const exists = await UserRepository.findByEmail(email)
   if (exists) throw new ApiError(409, 'Email already registered')
@@ -451,8 +452,8 @@ const toggleUserStatus = asyncHandler(async (req, res) => {
 
 const resetUserPassword = asyncHandler(async (req, res) => {
   const newPassword = String(req.body.newPassword || '')
-  if (newPassword.length < 8)
-    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (!isStrongPassword(newPassword))
+    throw new ApiError(400, PASSWORD_MESSAGE)
 
   const user = await UserRepository.findById(req.params.id)
   if (!user) throw new ApiError(404, 'User not found')
@@ -546,8 +547,8 @@ const forgotAdminPassword = asyncHandler(async (req, res) => {
 
 const resetAdminPassword = asyncHandler(async (req, res) => {
   const password = String(req.body.password || '')
-  if (password.length < 8)
-    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (!isStrongPassword(password))
+    throw new ApiError(400, PASSWORD_MESSAGE)
 
   const hashedToken = crypto.createHash('sha256').update(req.params.token).digest('hex')
   const admin = await AdminRepository.findByResetToken(hashedToken)
@@ -597,8 +598,8 @@ const changeAdminPassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body
   if (!currentPassword || !newPassword)
     throw new ApiError(400, 'Current and new password are required')
-  if (newPassword.length < 8)
-    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (!isStrongPassword(newPassword))
+    throw new ApiError(400, PASSWORD_MESSAGE)
   if (newPassword === currentPassword)
     throw new ApiError(400, 'New password must be different from the current password')
 
@@ -616,8 +617,8 @@ const changeAdminPassword = asyncHandler(async (req, res) => {
 
 const resetBranchPassword = asyncHandler(async (req, res) => {
   const { newPassword } = req.body
-  if (!newPassword || newPassword.length < 8)
-    throw new ApiError(400, 'Password must be at least 8 characters')
+  if (!newPassword || !isStrongPassword(newPassword))
+    throw new ApiError(400, PASSWORD_MESSAGE)
 
   const branch = await BranchRepository.findById(req.params.id)
   if (!branch) throw new ApiError(404, 'Branch not found')

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
@@ -70,7 +71,7 @@ export default function ResetPassword() {
     if (password.length > MAX_PASSWORD) return toast.error(`Password cannot exceed ${MAX_PASSWORD} characters.`)
     if (!confirm.trim())                return toast.error('Please confirm your password.')
     if (password !== confirm)           return toast.error('Passwords do not match.')
-    if (password.length < 8)            return toast.error('Password must be at least 8 characters.')
+    if (!isStrongPassword(password))            return toast.error(PASSWORD_MESSAGE)
 
     setLoading(true)
     try {

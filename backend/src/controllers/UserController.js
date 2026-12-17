@@ -1,4 +1,5 @@
 import { asyncHandler } from '../utils/asyncHandler.js'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule.js'
 import { ApiResponse } from '../utils/ApiResponse.js'
 import userService from '../services/UserService.js'
 import appointmentService from '../services/AppointmentService.js'
@@ -197,7 +198,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   const { token }    = req.params
   const { password } = req.body
   if (!password)          throw new ApiError(400, 'New password is required.')
-  if (password.length < 8) throw new ApiError(400, 'Password must be at least 8 characters.')
+  if (!isStrongPassword(password)) throw new ApiError(400, PASSWORD_MESSAGE)
   await userService.resetPassword(token, password)
   res.json(new ApiResponse(200, {}, 'Password reset successfully.'))
 })

@@ -1,5 +1,6 @@
 // frontend/src/pages/admin/ChangePassword.jsx
 import { useContext, useState } from 'react'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../../utils/passwordRule'
 import { AdminContext } from '../../context/AdminContext'
 import axios from 'axios'
 import ChangeEmailForm from '../../components/admin/ChangeEmailForm'
@@ -36,8 +37,8 @@ const ChangePassword = () => {
       setPwError(`Password cannot exceed ${MAX_PASSWORD_LENGTH} characters`)
       return
     }
-    if (newPassword.length < 8) {
-      setPwError('New password must be at least 8 characters')
+    if (!isStrongPassword(newPassword)) {
+      setPwError(PASSWORD_MESSAGE)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -93,7 +94,7 @@ const ChangePassword = () => {
       <div className='max-w-md'>
         <h1 className='font-sans font-black text-neutral-800 text-lg mb-1'>Change Password</h1>
         <p className='text-sm text-neutral-500 mb-6'>
-          Update the Super Admin password. Use at least 8 characters (max {MAX_PASSWORD_LENGTH}).
+          Update the Super Admin password. Use 8+ characters with uppercase, lowercase, number, and symbol (max {MAX_PASSWORD_LENGTH}).
         </p>
 
         <form onSubmit={submitPassword} className='bg-white border border-blue-100 p-6 flex flex-col gap-4'>
