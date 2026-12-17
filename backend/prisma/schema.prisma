@@ -371,7 +371,7 @@ model LuckyWheelSetup {
   id                String   @id @default(uuid())
   availableServices String[] @default([])
   discountAmount    Float    @default(50)
-  bagPrizeName      String   @default("Selfie Wash Laundry Bag")
+  bagPrizeName      String   @default("Laundry Bag")
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
