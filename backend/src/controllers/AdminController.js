@@ -3,6 +3,8 @@ import { ApiResponse } from '../utils/ApiResponse.js'
 import { ApiError } from '../utils/ApiError.js'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcrypt'
+import crypto from 'crypto'
+import EmailService from '../services/EmailService.js'
 import branchService from '../services/BranchService.js'
 import appointmentService from '../services/AppointmentService.js'
 import { assertApprovable } from '../services/AppointmentService.js'
@@ -507,6 +509,45 @@ const deleteBranchAdmin = asyncHandler(async (req, res) => {
   res.json(new ApiResponse(200, {}, 'Branch deleted successfully'))
 })
 
+const forgotAdminPassword = asyncHandler(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase()
+  const admin = email ? await AdminRepository.findByEmail(email) : null
+
+  if (admin && admin.isActive) {
+    const rawToken = crypto.randomBytes(32).toString('hex')
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex')
+    await AdminRepository.updateById(admin.id, {
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: new Date(Date.now() + 15 * 60 * 1000),
+    })
+    const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${rawToken}?type=admin`
+    await EmailService.sendPasswordResetEmail(admin.email, admin.name, resetUrl)
+  }
+
+  res.json(new ApiResponse(200, {}, 'If that email is registered, a reset link has been sent.'))
+})
+
+const resetAdminPassword = asyncHandler(async (req, res) => {
+  const password = String(req.body.password || '')
+  if (password.length < 8)
+    throw new ApiError(400, 'Password must be at least 8 characters')
+
+  const hashedToken = crypto.createHash('sha256').update(req.params.token).digest('hex')
+  const admin = await AdminRepository.findByResetToken(hashedToken)
+  if (!admin) throw new ApiError(400, 'Reset link is invalid or has expired.')
+
+  if (await bcrypt.compare(password, admin.password))
+    throw new ApiError(400, 'New password must be different from your old password')
+
+  await AdminRepository.updateById(admin.id, {
+    password: await bcrypt.hash(password, 10),
+    resetPasswordToken: null,
+    resetPasswordExpires: null,
+  })
+
+  res.json(new ApiResponse(200, {}, 'Password reset successfully'))
+})
+
 const changeAdminEmail = asyncHandler(async (req, res) => {
   const { currentPassword, newEmail } = req.body
   if (!currentPassword || !newEmail)
@@ -523,8 +564,12 @@ const changeAdminEmail = asyncHandler(async (req, res) => {
   if (!isMatch) throw new ApiError(400, 'Current password is incorrect')
 
   const existing = await AdminRepository.findByEmail(email)
-  if (existing && existing.id !== admin.id)
+   if (existing && existing.id !== admin.id)
     throw new ApiError(400, 'That email is already in use')
+
+  if (await UserRepository.findByEmail(email) || await BranchStaffRepository.findByEmail(email))
+    throw new ApiError(400, 'That email is already used by a customer or staff account')
+
 
   await AdminRepository.updateById(admin.id, { email })
 
@@ -669,7 +714,7 @@ export {
 
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
 
-    toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail, 
+    toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail, forgotAdminPassword, resetAdminPassword, 
   addStaffAdmin, getStaffByBranchAdmin, deleteStaffAdmin,
 
   getAllExtraServices, getExtraServiceById, addExtraService,

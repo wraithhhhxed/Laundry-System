@@ -74,7 +74,8 @@ export default function ResetPassword() {
 
     setLoading(true)
     try {
-      await axios.post(`/api/user/reset-password/${token}`, { password })
+      const isAdmin = new URLSearchParams(window.location.search).get('type') === 'admin'
+      await axios.post(`/api/${isAdmin ? 'admin' : 'user'}/reset-password/${token}`, { password })
       setDone(true)
       toast.success('Password reset! Redirecting to login...')
       setTimeout(() => navigate('/login'), 2500)

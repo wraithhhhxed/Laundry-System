@@ -16,6 +16,7 @@ import {
   getAllUsers, getUserById, addUser, updateUser, toggleUserStatus, deleteUser,
   getBranches, getBranchByIdAdmin, updateBranchAdmin,
   toggleBranchStatus, deleteBranchAdmin, resetBranchPassword, changeAdminPassword, changeAdminEmail,
+  forgotAdminPassword, resetAdminPassword,
   addStaffAdmin, getStaffByBranchAdmin, deleteStaffAdmin,
   getAllExtraServices, getExtraServiceById, addExtraService,
   updateExtraService, toggleExtraServiceStatus, deleteExtraService,
@@ -44,6 +45,8 @@ import {
 const adminRouter = express.Router()
 
 adminRouter.post('/login',  loginAdmin)
+adminRouter.post('/forgot-password', forgotAdminPassword)
+adminRouter.post('/reset-password/:token', resetAdminPassword)
 adminRouter.post('/logout', protect('admin'), logoutAdmin)
 
 adminRouter.post('/add-branch',          protect('admin'), upload.single('image'), addBranch)

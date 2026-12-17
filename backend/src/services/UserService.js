@@ -312,6 +312,9 @@ class UserService {
     if (newPassword.length < 8)
       throw new ApiError(400, 'Password must be at least 8 characters.')
 
+     if (user.password && await bcrypt.compare(newPassword, user.password))
+      throw new ApiError(400, 'New password must be different from your old password')
+
     const hashed = await bcrypt.hash(newPassword, 10)
 
     // Prisma objects ay plain objects, walang .save() method gaya ng

@@ -99,7 +99,8 @@ export default function ForgotPassword() {
     triggerBubbleBurst()
     setLoading(true)
     try {
-      await axios.post('/api/user/forgot-password', { email })
+      const isAdmin = new URLSearchParams(window.location.search).get('type') === 'admin'
+      await axios.post(isAdmin ? '/api/admin/forgot-password' : '/api/user/forgot-password', { email })
       setSent(true)
     } catch (err) {
       toast.error(err.response?.data?.message || 'Something went wrong.')
@@ -211,7 +212,7 @@ export default function ForgotPassword() {
         {/* WAVES */}
         <div className='absolute bottom-0 left-0 right-0 w-full'>
           <div className='absolute bottom-0 left-0 w-[200%] wave-1'>
-            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className='w-full h-[320px] block'>
+            <svg viewBox='0 0 1440 320' preserveAspectRatio="none" className='w-full h-[320px] block'>
               <defs>
                 <linearGradient id="waveGrad1" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.45" />
@@ -226,7 +227,7 @@ export default function ForgotPassword() {
           </div>
 
           <div className='absolute bottom-0 left-0 w-[200%] wave-2'>
-            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className='w-full h-[240px] block'>
+            <svg viewBox='0 0 1440 320' preserveAspectRatio="none" className='w-full h-[240px] block'>
               <defs>
                 <linearGradient id="waveGrad2" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.6" />
