@@ -83,6 +83,7 @@ const PromoCodesList = () => {
     promoCodes, getAllPromoCodes,
     addPromoCode, updatePromoCode, deletePromoCode, togglePromoCode,
     services, getAllServices,
+    backendUrl, aToken,
   } = useContext(AdminContext)
 
   const [showForm, setShowForm] = useState(false)
@@ -105,9 +106,9 @@ const PromoCodesList = () => {
   const fetchWheelSetup = async () => {
     try {
       const token = localStorage.getItem('adminToken')
-      const res = await fetch('/api/admin/lucky-wheel/setup', {
+      const res = await fetch(backendUrl + '/api/admin/lucky-wheel/setup', {
         headers: {
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${aToken}`
         }
       })
       if (res.ok) {
@@ -440,11 +441,11 @@ const PromoCodesList = () => {
         discountAmount: Number(wheelForm.discountAmount),
         bagPrizeName: sanitizeBagPrize(wheelForm.bagPrizeName),
       }
-      const res = await fetch('/api/admin/lucky-wheel/setup', {
+      const res = await fetch(backendUrl + '/api/admin/lucky-wheel/setup', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${aToken}`
         },
         body: JSON.stringify(sanitizedPayload)
       })
@@ -462,6 +463,8 @@ const PromoCodesList = () => {
         }
         setWheelTab(false)
         alert('Lucky Wheel setup saved!')
+      } else {
+        alert('Failed to save Lucky Wheel setup (status ' + res.status + ')')
       }
     } catch (err) {
       console.error('Failed to save lucky wheel setup:', err)
