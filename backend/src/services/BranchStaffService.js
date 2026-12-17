@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt'
 import BranchStaffRepository from '../repositories/BranchStaffRepository.js'
 import BranchRepository from '../repositories/BranchRepository.js'
 import { ApiError } from '../utils/ApiError.js'
+import { isStrongPassword, PASSWORD_MESSAGE } from '../utils/passwordRule.js'
 
 class BranchStaffService {
   // requestedBy: { role: 'admin' | 'branch', staffRole?, branchId? }
@@ -14,6 +15,8 @@ class BranchStaffService {
 
     if (!firstName || !lastName || !email || !password)
       throw new ApiError(400, 'firstName, lastName, email, and password are required')
+
+    if (!isStrongPassword(password)) throw new ApiError(400, PASSWORD_MESSAGE)
 
     if (requestedBy.role === 'admin') {
       if (!branchId) throw new ApiError(400, 'branchId is required')
