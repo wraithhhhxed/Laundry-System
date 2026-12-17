@@ -242,6 +242,8 @@ class UserService {
       await UserRepository.updateById(user.id, { googleId })
     }
 
+    if (!user.isActive) throw new ApiError(403, 'Your account has been deactivated. Please contact support.')
+
     const token = jwt.sign(
       { id: user.id, role: 'user' },
       process.env.JWT_SECRET,

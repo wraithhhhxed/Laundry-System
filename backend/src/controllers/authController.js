@@ -20,6 +20,8 @@ const unifiedLogin = asyncHandler(async (req, res) => {
     const isMatch = await bcrypt.compare(password, account.password)
     if (!isMatch) throw new ApiError(401, 'Invalid credentials')
 
+    if (!account.isActive) throw new ApiError(403, 'Your account has been deactivated. Please contact support.')
+
     const token = jwt.sign({ id: account.id, role: 'user' }, process.env.JWT_SECRET, { expiresIn: '7d' })
 
     await AuditService.logLogin(
