@@ -627,6 +627,9 @@ const resetBranchPassword = asyncHandler(async (req, res) => {
   const branchAdmin = staffList.find(s => s.role === 'BRANCH_ADMIN')
   if (!branchAdmin) throw new ApiError(404, 'No Branch Admin account found for this branch')
 
+  if (await bcrypt.compare(newPassword, branchAdmin.password))
+    throw new ApiError(400, 'New password must be different from the current password')
+
   const hashedPassword = await bcrypt.hash(newPassword, 10)
   await BranchStaffRepository.updateById(branchAdmin.id, { password: hashedPassword })
 
