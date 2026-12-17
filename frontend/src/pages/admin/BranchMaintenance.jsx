@@ -225,7 +225,8 @@ const BranchMaintenance = () => {
   const [page,         setPage]         = useState(1)
   const [search,       setSearch]       = useState('')
   const [filterStatus, setFilter]       = useState('')
-  const [loading,      setLoading]      = useState(false)
+    const [loading,      setLoading]      = useState(false)
+  const [firstLoad,    setFirstLoad]    = useState(true)
 
   const [editBranch,    setEditBranch]    = useState(null)
   const [editForm,      setEditForm]      = useState({})
@@ -277,16 +278,17 @@ const BranchMaintenance = () => {
       }
       else toast.error(data.message)
     } catch { toast.error('Failed to load branches') }
-    finally { setLoading(false) }
+        finally { setLoading(false); setFirstLoad(false) }
   }
 
-  useEffect(() => { fetchBranches() }, [page, filterStatus])
+  // balik sa page 1 kapag nag-search
+  useEffect(() => { setPage(1) }, [search])
 
-  // debounce search para hindi bawat keystroke may request
+  // iisang fetch lang, may debounce para hindi bawat keystroke may request
   useEffect(() => {
-    const t = setTimeout(() => { setPage(1); fetchBranches() }, 350)
+    const t = setTimeout(fetchBranches, 350)
     return () => clearTimeout(t)
-  }, [search])
+  }, [page, filterStatus, search])
 
   const handleToggleStatus = async (branch) => {
     setTogglingId(branch.id)
@@ -494,7 +496,7 @@ const BranchMaintenance = () => {
 
       <div className='px-7 pb-10'>
 
-        {loading ? (
+                {loading && firstLoad ? (
           <div className='bg-white border border-neutral-200 flex justify-center items-center py-20 font-sans text-sm text-neutral-400'>Loading...</div>
         ) : branches.length === 0 && !search && filterStatus === '' ? (
           <div className='bg-white border border-neutral-200 flex flex-col items-center justify-center py-24 px-6 text-center'>
