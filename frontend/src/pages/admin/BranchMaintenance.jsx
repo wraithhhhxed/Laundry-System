@@ -65,6 +65,9 @@ const sanitizeEmail = (v, max = MAX_EMAIL) => {
   return s
 }
 
+const sanitizeSearch = (v) =>
+  String(v ?? '').replace(/[^A-Za-z0-9\s.\-]/g, '')
+
 const sanitizeFirstName = (v) =>
   String(v || '').replace(/[^A-Za-z\s]/g, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, MAX_FIRST_NAME)
 
@@ -74,7 +77,7 @@ const sanitizeLastName = (v) =>
 const sanitizePassword = (v, max = MAX_PASSWORD) =>
   String(v || '').slice(0, max)
 
-// ─── Email validator (must have @ + proper domain like gmail.com) ───
+// ─── Email validator ─────────────────────────────────────────────────
 const EMAIL_REGEX = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 const isValidEmail = (email) => EMAIL_REGEX.test(String(email || '').trim())
 
@@ -93,7 +96,6 @@ const makeNameKeyDown = (currentValue, max) => (e) => {
   if (e.ctrlKey || e.metaKey) return
   if (e.key.length === 1 && !/[A-Za-z0-9\s\-]/.test(e.key)) { e.preventDefault(); return }
   if (!currentValue && (e.key === '-' || e.key === ' ')) e.preventDefault()
-  // block if adding char would exceed max
   if (e.key.length === 1 && String(currentValue || '').length >= max) e.preventDefault()
 }
 
@@ -280,6 +282,12 @@ const BranchMaintenance = () => {
 
   useEffect(() => { fetchBranches() }, [page, filterStatus])
 
+  // debounce search para hindi bawat keystroke may request
+  useEffect(() => {
+    const t = setTimeout(() => { setPage(1); fetchBranches() }, 350)
+    return () => clearTimeout(t)
+  }, [search])
+
   const handleToggleStatus = async (branch) => {
     setTogglingId(branch.id)
     try {
@@ -462,8 +470,6 @@ const BranchMaintenance = () => {
   const passMismatch  = confirmPass.length > 0 && confirmPass !== newPassword
   const passMatch     = confirmPass.length > 0 && confirmPass === newPassword
 
-
-
   return (
     <div className='bg-neutral-50 min-h-screen' style={{ fontFamily: "'Georgia', serif" }}>
 
@@ -490,7 +496,7 @@ const BranchMaintenance = () => {
 
         {loading ? (
           <div className='bg-white border border-neutral-200 flex justify-center items-center py-20 font-sans text-sm text-neutral-400'>Loading...</div>
-        ) : branches.length === 0 ? (
+        ) : branches.length === 0 && !search && filterStatus === '' ? (
           <div className='bg-white border border-neutral-200 flex flex-col items-center justify-center py-24 px-6 text-center'>
             <div className='w-16 h-16 mb-5 flex items-center justify-center bg-blue-50 border border-blue-100'>
               <Building2 size={28} className='text-blue-400' />
@@ -508,142 +514,191 @@ const BranchMaintenance = () => {
             </button>
           </div>
         ) : (
-          <div className='space-y-6'>
-          {branches.map(mainBranch => (
-          <div key={mainBranch.id} className='bg-white border border-neutral-200'>
+          <>
+            {/* Branch selector + search */}
+            <div className='bg-white border border-blue-100 px-5 py-4 mb-4 flex flex-wrap gap-3 items-center'>
 
-            <div className='flex flex-col md:flex-row items-stretch'>
-
-              <div className='w-full md:w-80 flex-shrink-0 overflow-hidden bg-blue-50'>
-                <img
-                  src={mainBranch.image || `${DEFAULT_IMG}${encodeURIComponent(mainBranch.name)}`}
-                  alt={mainBranch.name}
-                  className='w-full h-full object-cover'
-                  style={{ minHeight: '240px', maxHeight: '300px' }}
-                  onError={e => { e.target.src = `${DEFAULT_IMG}${encodeURIComponent(mainBranch.name)}` }}
+              <div className='relative flex-1 min-w-[200px]'>
+                <svg className='absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-neutral-300 pointer-events-none'
+                  fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2}
+                    d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0' />
+                </svg>
+                <input
+                  value={search}
+                  onChange={e => setSearch(sanitizeSearch(e.target.value))}
+                  onKeyDown={e => {
+                    const allowed = ['Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab','Home','End','Enter']
+                    if (allowed.includes(e.key)) return
+                    if (e.ctrlKey || e.metaKey) return
+                    if (e.key.length === 1 && !/[A-Za-z0-9\s.\-]/.test(e.key)) e.preventDefault()
+                  }}
+                  onPaste={e => {
+                    e.preventDefault()
+                    const pasted = (e.clipboardData || window.clipboardData).getData('text') || ''
+                    setSearch(sanitizeSearch(pasted))
+                  }}
+                  onDrop={e => e.preventDefault()}
+                  placeholder='Search branch...'
+                  autoComplete='off'
+                  className='w-full pl-9 pr-8 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 placeholder-neutral-300 focus:outline-none focus:border-blue-400 transition-colors bg-white'
                 />
+                {search && (
+                  <button onClick={() => setSearch('')} className='absolute right-3 top-1/2 -translate-y-1/2 text-neutral-300 hover:text-blue-400 transition-colors'>
+                    <X size={14} />
+                  </button>
+                )}
               </div>
 
-              <div className='flex-1 px-8 py-7 flex flex-col justify-between gap-6'>
+              <select
+                value={filterStatus}
+                onChange={e => { setFilter(e.target.value); setPage(1) }}
+                className='px-4 py-2.5 border border-blue-100 font-sans text-sm text-neutral-700 bg-white focus:outline-none focus:border-blue-400 sm:w-48'
+              >
+                <option value=''>All Status</option>
+                <option value='true'>Active</option>
+                <option value='false'>Inactive</option>
+              </select>
 
-                <div>
-                  <div className='flex items-center gap-3 mb-3'>
-                    <span className='uppercase tracking-[0.35em] text-[10px] text-blue-400 font-sans font-semibold'>
-                      Branch
-                    </span>
-                    <span className='w-8 h-px bg-blue-200' />
-                    {mainBranch.available ? (
-                      <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-bold border border-green-200 text-green-600 px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap'>
-                        <Check size={9} /> Active
-                      </span>
-                    ) : (
-                      <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-bold border border-red-200 text-red-500 px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap'>
-                        <X size={9} /> Inactive
-                      </span>
-                    )}
-                  </div>
-
-                  <h2 className='font-sans font-black text-blue-900 mb-1.5'
-                    style={{ fontSize: 'clamp(1.5rem, 3vw, 2.1rem)', letterSpacing: '-0.03em' }}>
-                    {mainBranch.name}
-                  </h2>
-                  <p className='font-sans text-sm text-neutral-400'>{mainBranch.email}</p>
-                </div>
-
-                <div className='grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5'>
-
-                  <div>
-                    <p className='uppercase tracking-[0.2em] text-[9px] text-blue-400 font-sans font-semibold mb-1.5'>Contact</p>
-                    <p className='font-sans text-sm text-neutral-700'>{mainBranch.phone || '—'}</p>
-                  </div>
-
-                  <div className='col-span-1'>
-                    <p className='uppercase tracking-[0.2em] text-[9px] text-blue-400 font-sans font-semibold mb-1.5'>Address</p>
-                    <p className='font-sans text-sm text-neutral-700 leading-snug'>
-                      {[mainBranch.address?.line1, mainBranch.address?.line2].filter(Boolean).join(', ') || '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className='uppercase tracking-[0.2em] text-[9px] text-blue-400 font-sans font-semibold mb-1.5'>Starting At</p>
-                    <p className='font-sans font-black text-blue-700 text-lg' style={{ letterSpacing: '-0.02em' }}>
-                      ₱{mainBranch.fees?.toLocaleString() || '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className='uppercase tracking-[0.2em] text-[9px] text-blue-400 font-sans font-semibold mb-1.5'>Services</p>
-                    <p className='font-sans text-sm text-neutral-700'>
-                      {mainBranch.speciality?.length || 0} offered
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <span className='font-sans text-xs text-neutral-400 ml-auto'>
+                <span className='font-sans font-black text-neutral-700'>{total}</span> branch{total !== 1 ? 'es' : ''}
+              </span>
             </div>
 
-            {mainBranch.speciality?.length > 0 && (
-              <div className='px-8 py-6 border-t border-neutral-200 bg-blue-50/40'>
-                <p className='uppercase tracking-[0.25em] text-[10px] text-blue-500 font-sans font-semibold mb-4'>Services Offered</p>
-                <div className='flex flex-wrap gap-2'>
-                  {mainBranch.speciality.map((s, i) => (
-                    <span key={`${s}-${i}`}
-                      className='inline-block text-[11px] font-sans font-semibold border border-blue-200 text-blue-600 bg-white px-3 py-1.5 leading-snug'
-                      title={s}>
-                      {shortenServiceName(s)}
-                    </span>
+            {branches.length === 0 ? (
+              <div className='bg-white border border-neutral-200 py-16 text-center font-sans text-sm text-neutral-300'>
+                No branch found.
+              </div>
+            ) : (
+              <div className='bg-white border border-neutral-200 overflow-hidden'>
+
+                {/* Table header */}
+                <div className='grid grid-cols-[0.35fr_2fr_1.1fr_2fr_1fr_1fr_2.2fr] bg-blue-50 border-b border-neutral-200'>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-3 py-3 border-r border-neutral-200 text-center'>No.</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-left'>Branch</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-center'>Status</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-left'>Address</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-center'>Starting At</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 border-r border-neutral-200 text-center'>Services</span>
+                  <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-semibold text-blue-500 px-4 py-3 text-center'>Actions</span>
+                </div>
+
+                <div className='divide-y divide-neutral-200'>
+                  {branches.map((mainBranch, index) => (
+                    <div key={mainBranch.id}
+                      className='grid grid-cols-[0.35fr_2fr_1.1fr_2fr_1fr_1fr_2.2fr] items-center hover:bg-blue-50 transition-colors'>
+
+                      {/* No. */}
+                      <div className='px-3 py-4 border-r border-neutral-200 flex justify-center self-stretch items-center'>
+                        <span className='font-sans font-bold text-sm text-neutral-500'>{index + 1}</span>
+                      </div>
+
+                      {/* Branch */}
+                      <div className='px-4 py-4 border-r border-neutral-200 flex items-center gap-3 min-w-0'>
+                        <img
+                          src={mainBranch.image || `${DEFAULT_IMG}${encodeURIComponent(mainBranch.name)}`}
+                          alt={mainBranch.name}
+                          className='w-10 h-10 rounded-full object-cover flex-shrink-0 border border-blue-100'
+                          onError={e => { e.target.src = `${DEFAULT_IMG}${encodeURIComponent(mainBranch.name)}` }}
+                        />
+                        <div className='min-w-0'>
+                          <p className='font-sans font-semibold text-sm text-neutral-700 truncate'>{mainBranch.name}</p>
+                          <p className='font-sans text-[11px] text-neutral-400 truncate'>{mainBranch.email}</p>
+                        </div>
+                      </div>
+
+                      {/* Status */}
+                      <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
+                        {mainBranch.available ? (
+                          <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-bold border border-green-200 text-green-600 px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap'>
+                            <Check size={9} /> Active
+                          </span>
+                        ) : (
+                          <span className='uppercase tracking-[0.2em] text-[10px] font-sans font-bold border border-red-200 text-red-500 px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap'>
+                            <X size={9} /> Inactive
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Address */}
+                      <div className='px-4 py-4 border-r border-neutral-200'>
+                        <p className='font-sans text-sm text-neutral-600 leading-snug line-clamp-2'>
+                          {[mainBranch.address?.line1, mainBranch.address?.line2].filter(Boolean).join(', ') || '—'}
+                        </p>
+                      </div>
+
+                      {/* Starting At */}
+                      <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
+                        <span className='font-sans font-black text-blue-700 text-sm' style={{ letterSpacing: '-0.02em' }}>
+                          ₱{mainBranch.fees?.toLocaleString() || '—'}
+                        </span>
+                      </div>
+
+                      {/* Services */}
+                      <div className='px-4 py-4 border-r border-neutral-200 flex justify-center'>
+                        <span className='font-sans text-sm text-neutral-500'>
+                          {mainBranch.speciality?.length || 0}
+                        </span>
+                      </div>
+
+                      {/* Actions */}
+                      <div className='flex items-center justify-center gap-3 px-4 py-4 flex-wrap'>
+                        <button onClick={() => openAddStaff(mainBranch)}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600 hover:text-blue-800 transition-colors whitespace-nowrap inline-flex items-center gap-1'>
+                          <Users size={12} /> Add Staff
+                        </button>
+                        <button onClick={() => openEdit(mainBranch)}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500 hover:text-blue-700 transition-colors whitespace-nowrap inline-flex items-center gap-1'>
+                          <Pencil size={12} /> Edit
+                        </button>
+                        <button onClick={() => handleToggleStatus(mainBranch)} disabled={togglingId === mainBranch.id}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500 hover:text-blue-700 transition-colors whitespace-nowrap disabled:opacity-40 inline-flex items-center gap-1'>
+                          {mainBranch.available ? <UserX size={12} /> : <UserCheck size={12} />}
+                          {mainBranch.available ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button onClick={() => openReset(mainBranch)}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500 hover:text-blue-700 transition-colors whitespace-nowrap inline-flex items-center gap-1'>
+                          <KeyRound size={12} /> Reset
+                        </button>
+                        <button onClick={() => openViewStaff(mainBranch)}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-500 hover:text-blue-700 transition-colors whitespace-nowrap inline-flex items-center gap-1'>
+                          <Users size={12} /> Staff
+                        </button>
+                        <button onClick={() => setDeleteTarget(mainBranch)}
+                          className='font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-red-500 hover:text-red-700 transition-colors whitespace-nowrap inline-flex items-center gap-1'>
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      </div>
+
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
-            {mainBranch.about && (
-              <div className='px-8 py-6 border-t border-neutral-200'>
-                <p className='uppercase tracking-[0.25em] text-[10px] text-blue-500 font-sans font-semibold mb-3'>About</p>
-                <p className='font-sans text-sm text-neutral-600 leading-relaxed max-w-3xl'>{mainBranch.about}</p>
+            {/* Pagination (kung > 1 page) */}
+            {pages > 1 && (
+              <div className='flex items-center justify-center gap-2 mt-6'>
+                <button
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  className='px-4 py-2 border border-blue-100 bg-white font-sans text-xs uppercase tracking-widest font-bold text-blue-500 hover:border-blue-400 disabled:opacity-40 transition-colors'
+                >
+                  Prev
+                </button>
+                <span className='font-sans text-xs text-neutral-500 px-3'>
+                  Page {page} of {pages}
+                </span>
+                <button
+                  onClick={() => setPage(p => Math.min(pages, p + 1))}
+                  disabled={page >= pages}
+                  className='px-4 py-2 border border-blue-100 bg-white font-sans text-xs uppercase tracking-widest font-bold text-blue-500 hover:border-blue-400 disabled:opacity-40 transition-colors'
+                >
+                  Next
+                </button>
               </div>
             )}
-
-            <div className='px-8 py-5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap gap-2 justify-end'>
-              <button onClick={() => openAddStaff(mainBranch)}
-                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <Users size={13} /> Add Staff
-              </button>
-
-              <button onClick={() => openEdit(mainBranch)}
-                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <Pencil size={13} /> Edit Branch
-              </button>
-
-              <button onClick={() => handleToggleStatus(mainBranch)} disabled={togglingId === mainBranch.id}
-                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors disabled:opacity-40'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                {mainBranch.available ? <UserX size={13} /> : <UserCheck size={13} />}
-                {mainBranch.available ? 'Deactivate' : 'Activate'}
-              </button>
-
-              <button onClick={() => openReset(mainBranch)}
-                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <KeyRound size={13} /> Reset Password
-              </button>
-
-              <button onClick={() => openViewStaff(mainBranch)}
-                className='group relative overflow-hidden border border-blue-200 bg-white text-blue-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-blue-400 hover:text-blue-700 transition-colors'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <Users size={13} /> View Staff
-              </button>
-
-              <button onClick={() => setDeleteTarget(mainBranch)}
-                className='group relative overflow-hidden border border-red-200 bg-white text-red-500 font-sans text-xs tracking-widest uppercase font-bold inline-flex items-center gap-2 px-5 py-2.5 hover:border-red-400 hover:text-red-700 transition-colors'
-                style={{ clipPath: 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)' }}>
-                <Trash2 size={13} /> Delete Branch
-              </button>
-            </div>
-          </div>
-          ))}
-          </div>
+          </>
         )}
       </div>
 
